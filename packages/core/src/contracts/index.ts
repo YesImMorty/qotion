@@ -17,6 +17,7 @@ export { TeamSummary, WorkspaceDetail, WorkspaceParams, WorkspacesResponse, Work
 export { LastWorkspaceResponse, PrefsResponse, PrefsResponseRead, PutLastWorkspaceRequest, PutPrefsRequest } from "./api/v1/prefs.ts";
 export { MailItem, TestOutbox, TestOutboxQuery, TestSignInRequest, TestSignInResponse } from "./api/v1/test.ts";
 
+export { ChangeLockKeyInput, LockPageInput, LockPageResponse, LockRevisionResponse, PageLockBlocker, PageLockSource, PageLockState, RemovePageLockInput, SaveLockedBodyInput } from "./api/v1/page-lock.ts";
 export { CreatePageInput, DeletePageResponse, DuplicatePageInput, DuplicatePageResponse, EmptyBody, ICON_MAX, MovePageInput, MovePageResponse, PageDetail, PageResponse, PageSummary, PageTree, PatchPageInput, RestorePageResponse, TITLE_MAX, TeamRef, TrashPageResponse, Breadcrumb, parseTeamVisibility } from "./api/v1/pages.ts";
 export { DeleteFavoriteResponse, FavoriteItem, FavoriteList, FavoriteResponse, ReorderFavoriteInput } from "./api/v1/favorites.ts";
 export { TrashItem, TrashList } from "./api/v1/trash.ts";
@@ -44,6 +45,7 @@ export { JOB_NAMES, JOB_PAYLOADS, type JobName, type JobPayload, isJobName, pars
 
 export { OptionColor } from "./stored/colors.ts";
 export { SafeUrl } from "./stored/url.ts";
+export { PAGE_LOCK_BODY_MAX_BYTES, PAGE_LOCK_BODY_MAX_CHARS, PAGE_LOCK_MAX_ITERATIONS, PAGE_LOCK_MIN_ITERATIONS, PAGE_LOCK_VERSION, PageLockBody, PageLockEnvelope, PageLockKey, pageLockContext } from "./stored/page-lock.ts";
 export { PAGE_COVER_GALLERY_ID_MAX, PageCover, parsePageCover } from "./stored/page-cover.ts";
 export { CreateTemplateBody, DeleteTemplateResponse, ListTemplatesResponse, MoveTemplateBody, SetDefaultTemplateBody, TemplateSummary } from "./api/v1/templates.ts";
 export { ApplyPageTemplateBody, ListPageTemplatesQuery, ListPageTemplatesResponse, PageTemplate, PageTemplateBlock, PageTemplateId, PageTemplateLayout, type PageTemplateChip } from "./api/v1/page-templates.ts";

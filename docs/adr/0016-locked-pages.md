@@ -1,0 +1,81 @@
+# 0016: Pages locked with a password, encrypted in the browser
+
+- **Status:** Proposed
+- **Date:** 2026-12-28
+- **Deciders:** maintainers
+- **Supersedes:** none
+- **Affects contracts:** DB schema (`page_locks`, `pages.locked`), JSONB `page-lock` v1, REST, /ws, MCP
+
+## Context
+
+Issue #8 asks for encryption. The server needs readable text for search, live editing, comments, mentions and MCP, so
+it cannot be encrypted for every page without giving those up. A few pages (a diary, notes about health or money) are
+worth that price. For them the server must not be able to read the body at all.
+
+## Decision
+
+- **A lock belongs to one page.** Its body is encrypted in the browser. The server stores the ciphertext and never
+  gets the password, the data key or the text. Title, icon, cover and the place in the tree stay readable. Subpages are
+  separate pages and are not locked with it.
+- **Crypto is WebCrypto only.** Each lock has a random 256 bit data key. PBKDF2-SHA-256 with 600,000 iterations and a
+  random salt makes a key from the password, and that key wraps the data key. HKDF makes one AES-256-GCM key per part from the
+  data key. Every save has a new random 96 bit nonce. The authenticated data names the version, page, lock and part, so a
+  ciphertext moved to another page, lock or part does not open. Readers refuse fewer than 600,000 iterations.
+- **`page_locks` replaces `page_docs`.** While a page is locked it has no `page_docs` row. The collab store, derive and
+  every other writer need that row, so none of them can bring text back, whatever a client still sends. On top of that they check
+  `pages.locked` and answer `PAGE_LOCKED`.
+- **Locking is one transaction.** The browser reads the current body with a hash of it, encrypts, and sends the hash
+  back. If the stored body changed meanwhile, the server answers `STALE_VERSION` and the browser starts again. Else the
+  transaction stores the ciphertext and deletes `page_docs`, `blocks`, body mentions, threads left without comments (they quote
+  the text) and stored job errors of the page. Open `/collab` connections are read-only during it and closed after it.
+- **Saves carry the revision they were made from.** A stale one gets `STALE_VERSION`; the browser then decrypts the
+  newer state, merges with Yjs and retries. `keyId` is new for every lock, so a tab that holds the key of an earlier lock cannot
+  overwrite a new one. Like collab saves, body saves are exempt from `withWrite`.
+- **The key lives in the memory of one tab**, as a key object the browser does not export. It is dropped by "Lock now",
+  after 15 minutes without activity, on sign-out and on reload. Edits that cannot be saved at that moment stay in memory,
+  encrypted. The IndexedDB copy of a page is deleted once the browser learns of the lock. A copy with unsent edits
+  stays until the page is unlocked there, is merged then, and is deleted.
+- **Removing the lock writes the same Yjs history back**, so offline copies from before the lock still merge.
+- **Agents never lock, save or unlock.** MCP `fetch` says that the page is locked.
+
+Refused in this version: databases, rows and row templates, and pages with comments, uploaded files or databases in
+the body. A locked page has no text search, live cursors, comments, mentions, offline use, duplicate or block moves.
+
+## What it protects against
+
+Protected: the body of a locked page against someone who gets a copy of the database, the disk or a backup made after the
+lock, and against an administrator who only looks at stored data.
+
+Not protected:
+
+- **A server that is made to attack.** It serves the JavaScript that sees the password. It can also answer with an
+  older revision of the ciphertext, which the browser cannot tell from the current one.
+- **What was there before.** Backups, WAL and replicas from before the lock hold the text. Postgres frees deleted rows
+  on `VACUUM` and does not overwrite them at once, so the text can stay in the data files for a while.
+- **Weak passwords.** Whoever has the ciphertext can try passwords offline. The app asks for at least 8 characters.
+- **Old passwords.** Changing the password wraps the same data key again. A backup from before still opens with the old
+  one. Removing the lock and locking again makes a new data key.
+- **What stays readable:** the title, sizes, times, who edited, and who was mentioned before the lock.
+- **Other editors.** Anyone who may edit the page may lock it, as they may delete it. A forgotten password cannot be reset.
+
+## Consequences
+
+- Browsers offer WebCrypto on https and localhost only. Over plain http the app says so and offers no lock.
+- A document schema change cannot be migrated by the server while a page is locked. `page_locks.schema_version` says
+  what is inside. An older editor refuses to open a newer body. When the schema next needs a real edit, the client has
+  to run that step on unlock.
+- Every save uploads the whole encrypted state, at most 8 MB.
+- Failed jobs no longer store the values of a failed query, which could hold page text.
+- Enforced by `test/integration/page-locks`: it writes a marker into a page, locks it, and looks for the marker in every
+  column of every table of `public` and `pgboss`, as text, bytes and base64.
+
+## Alternatives considered
+
+- **Encrypting the database or the disk:** good against a stolen disk, already possible below the app, and no help
+  against a copied dump or a curious administrator. Independent of this.
+- **End-to-end encryption of a whole workspace:** loses search, databases, notifications and MCP everywhere, and needs
+  key sharing between members.
+- **Live collaboration over encrypted Yjs updates:** the server could no longer compact the history, and presence would
+  leak editing patterns. Merging whole states is enough for a page few people open.
+- **Argon2id for the password:** stronger against GPUs, but not in WebCrypto, so it needs a WebAssembly dependency. The
+  envelope names its KDF, so it can be added later.

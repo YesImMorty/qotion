@@ -1,0 +1,45 @@
+import { ApiError } from "../../common/api/index.ts";
+import { isOfflineError } from "../../common/offline/errors.ts";
+import { LockError } from "./crypto.ts";
+import { LockPageError } from "./lockPage.ts";
+
+export const NEEDS_HTTPS = "Encryption works only over https or on localhost. Open the app that way to use locked pages.";
+
+const BLOCKERS: Record<string, string> = {
+  comments: "comments, including resolved ones",
+  files: "uploaded images and files",
+  databases: "databases inside the page",
+};
+
+/** "Remove these first: …" for what forbids a lock */
+export const blockedText = (blockers: readonly string[]): string =>
+  `Remove these from the page first: ${blockers.map((blocker) => BLOCKERS[blocker] ?? blocker).join("; ")}.`;
+
+const CODES: Record<string, string> = {
+  PAGE_LOCK_BLOCKED: "This page can't be locked. Databases and their rows can't be, and a page can't hold comments or databases.",
+  PAGE_LOCKED: "This page is locked already.",
+  PAGE_NOT_LOCKED: "This page is not locked any more.",
+  PAGE_TRASHED: "This page is in Trash.",
+  FORBIDDEN: "You can't edit this page.",
+  STALE_VERSION: "The page keeps changing. Try again in a moment.",
+};
+
+const LOCK_KINDS: Record<LockError["kind"], string> = {
+  "wrong-password": "Wrong password.",
+  damaged: "The encrypted text of this page is damaged, so it can't be opened.",
+  unsupported: "This page was locked in a way this app does not accept.",
+};
+
+const LOCK_REASONS: Record<LockPageError["reason"], string> = {
+  unsent: "Some edits have not reached the server yet. Check the connection and try again.",
+  blocked: "This page can't be locked yet.",
+  busy: "Someone is editing this page right now. Try again in a moment.",
+};
+
+export function lockMessage(err: unknown): string {
+  if (err instanceof LockError) return LOCK_KINDS[err.kind];
+  if (err instanceof LockPageError) return LOCK_REASONS[err.reason];
+  if (isOfflineError(err) || (err instanceof ApiError && err.status === 0)) return "This needs a connection.";
+  if (err instanceof ApiError) return CODES[err.code] ?? err.message;
+  return err instanceof Error && err.message !== "" ? err.message : "Something went wrong. Try again.";
+}

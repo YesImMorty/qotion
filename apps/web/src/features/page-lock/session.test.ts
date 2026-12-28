@@ -1,0 +1,234 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { getPending } from "../../common/offline/pending.ts";
+import { createLockedSession } from "./session.ts";
+import type { LockedSession } from "./sessionTypes.ts";
+import { createLockStore, IDLE_LOCK_MS } from "./store.ts";
+import { createTestCopy, createTestServer, docWith, ref, textOf } from "./testServer.ts";
+
+// The key derivation is slow on purpose, and slower still on a busy machine
+vi.setConfig({ testTimeout: 60_000 });
+const soon = { timeout: 15_000 };
+
+const PASSWORD = "correct horse";
+const open: LockedSession[] = [];
+
+afterEach(() => {
+  for (const session of open.splice(0)) session.destroy();
+});
+
+function tab(api: ReturnType<typeof createTestServer>["api"], copy = createTestCopy()): LockedSession {
+  const session = createLockedSession(ref, { api, copies: copy.copies, saveDelayMs: 5, retryDelayMs: 5 });
+  open.push(session);
+  return session;
+}
+
+function docOf(session: LockedSession): Y.Doc {
+  const view = session.get();
+  if (view.status !== "open") throw new Error(`the page is ${view.status}`);
+  return view.doc;
+}
+
+const type = (session: LockedSession, text: string): void => {
+  const target = docOf(session).getText("t");
+  target.insert(target.length, text);
+};
+
+/** What the server holds, read with the password */
+async function stored(api: ReturnType<typeof createTestServer>["api"], password = PASSWORD): Promise<string> {
+  const reader = tab(api);
+  await reader.unlock(password);
+  return textOf(docOf(reader));
+}
+
+async function lockedPage(text = "one") {
+  const { server, api } = createTestServer();
+  const lock = await server.lock(PASSWORD, docWith(text));
+  return { server, api, lock };
+}
+
+describe("a locked page in one tab", () => {
+  it("stays locked for a wrong password and opens for the right one", async () => {
+    const { api } = await lockedPage();
+    const session = tab(api);
+    await expect(session.unlock("wrong")).rejects.toMatchObject({ kind: "wrong-password" });
+    expect(session.get()).toEqual({ status: "locked", unsaved: false });
+    await session.unlock(PASSWORD);
+    expect(textOf(docOf(session))).toBe("one");
+  });
+
+  it("saves what is typed after a moment, and forgets the text when locked", async () => {
+    const { api, server } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    type(session, " two");
+    expect(session.get()).toMatchObject({ save: "saving" });
+    expect(getPending().docs).toBe(1);
+    await vi.waitFor(() => expect(session.get()).toMatchObject({ save: "saved" }), soon);
+    expect(server.saves).toBe(1);
+    expect(getPending().docs).toBe(0);
+
+    type(session, " three");
+    expect(await session.lockNow()).toBe(true);
+    expect(session.get()).toEqual({ status: "locked", unsaved: false });
+    expect(await stored(api)).toBe("one two three");
+  });
+
+  it("does not lock over an edit it cannot save", async () => {
+    const { api, server } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    server.offline = true;
+    type(session, " two");
+    expect(await session.lockNow()).toBe(false);
+    expect(session.get()).toMatchObject({ status: "open", save: "failed" });
+    server.offline = false;
+    await vi.waitFor(async () => expect(await session.lockNow()).toBe(true), soon);
+    expect(await stored(api)).toBe("one two");
+  });
+
+  it("keeps unsaved edits, encrypted, when it has to lock without a connection", async () => {
+    const { api, server } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    server.offline = true;
+    type(session, " two");
+    await session.lockAway();
+    expect(session.get()).toEqual({ status: "locked", unsaved: true });
+    expect(session.hasUnsaved()).toBe(true);
+    server.offline = false;
+    await session.unlock(PASSWORD);
+    expect(textOf(docOf(session))).toBe("one two");
+    await session.flush();
+    expect(await stored(api)).toBe("one two");
+    expect(session.hasUnsaved()).toBe(false);
+  });
+
+  it("adds the edits this browser made before the lock, and only then drops its copy", async () => {
+    const { server, api } = createTestServer();
+    const doc = docWith("one");
+    const offline = new Y.Doc();
+    Y.applyUpdate(offline, Y.encodeStateAsUpdate(doc));
+    offline.getText("t").insert(3, " offline");
+    await server.lock(PASSWORD, doc);
+    const copy = createTestCopy(offline);
+    const session = tab(api, copy);
+    await vi.waitFor(() => expect(session.get()).toEqual({ status: "locked", unsaved: true }), soon);
+    server.offline = false;
+    await session.unlock(PASSWORD);
+    expect(copy.kept.dropped).toBe(false);
+    await session.flush();
+    expect(copy.kept.dropped).toBe(true);
+    expect(await stored(api)).toBe("one offline");
+  });
+
+  it("drops a copy without unsent edits at once", async () => {
+    const { api } = await lockedPage();
+    const copy = createTestCopy();
+    tab(api, copy);
+    await vi.waitFor(() => expect(copy.kept.dropped).toBe(true), soon);
+  });
+});
+
+describe("a locked page in two tabs", () => {
+  it("loses no edit when both save from the same revision", async () => {
+    const { api } = await lockedPage();
+    const [a, b] = [tab(api), tab(api)];
+    await Promise.all([a.unlock(PASSWORD), b.unlock(PASSWORD)]);
+    type(a, " A");
+    type(b, " B");
+    expect(await Promise.all([a.flush(), b.flush()])).toEqual([true, true]);
+    await Promise.all([a.refresh(), b.refresh()]);
+    expect(textOf(docOf(a))).toBe(textOf(docOf(b)));
+    const text = await stored(api);
+    expect(text).toContain(" A");
+    expect(text).toContain(" B");
+  });
+
+  it("goes on saving after the other tab changed the password", async () => {
+    const { api } = await lockedPage();
+    const [a, b] = [tab(api), tab(api)];
+    await Promise.all([a.unlock(PASSWORD), b.unlock(PASSWORD)]);
+    await expect(a.changePassword("wrong", "next")).rejects.toMatchObject({ kind: "wrong-password" });
+    await a.changePassword(PASSWORD, "next password");
+    type(b, " B");
+    expect(await b.flush()).toBe(true);
+    expect(await stored(api, "next password")).toBe("one B");
+    await expect(tab(api).unlock(PASSWORD)).rejects.toMatchObject({ kind: "wrong-password" });
+  });
+
+  it("removes the lock with the edits of both, and hands later ones to the normal editor", async () => {
+    const { api, server } = await lockedPage();
+    const copy = createTestCopy();
+    const [a, b] = [tab(api), tab(api, copy)];
+    await Promise.all([a.unlock(PASSWORD), b.unlock(PASSWORD)]);
+    type(b, " B");
+    await b.flush();
+    type(a, " A");
+    await a.removeLock();
+    expect(a.get()).toEqual({ status: "gone" });
+    expect(textOf(server.plain)).toContain(" A");
+    expect(textOf(server.plain)).toContain(" B");
+
+    type(b, " late");
+    await vi.waitFor(() => expect(b.get()).toEqual({ status: "gone" }), soon);
+    expect(textOf(copy.kept.doc)).toContain(" late");
+  });
+
+  it("never saves under a lock it did not open, and adds its edits once that one is open", async () => {
+    const { api, server } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    const before = docOf(session);
+    await server.lock("another password", before);
+    type(session, " late");
+    await vi.waitFor(() => expect(session.get()).toEqual({ status: "locked", unsaved: true }), soon);
+    expect(await stored(api, "another password")).toBe("one");
+    await session.unlock("another password");
+    await session.flush();
+    expect(await stored(api, "another password")).toBe("one late");
+  });
+
+  it("keeps edits it locked away when the lock is removed meanwhile", async () => {
+    const { api, server } = await lockedPage();
+    const copy = createTestCopy();
+    const [a, b] = [tab(api), tab(api, copy)];
+    await Promise.all([a.unlock(PASSWORD), b.unlock(PASSWORD)]);
+    server.offline = true;
+    type(b, " B");
+    await b.lockAway();
+    server.offline = false;
+    await a.removeLock();
+    await b.leave();
+    expect(b.get()).toEqual({ status: "locked", unsaved: true });
+    await b.unlock(PASSWORD).catch(() => undefined);
+    await vi.waitFor(() => expect(b.get()).toEqual({ status: "gone" }), soon);
+    expect(textOf(copy.kept.doc)).toBe("one B");
+  });
+});
+
+describe("the lock store", () => {
+  it("locks every page after a while without activity, and not before", async () => {
+    const { api, lock } = await lockedPage();
+    let now = 0;
+    const listeners = new Map<string, () => void>();
+    let tick: () => void = () => undefined;
+    const events = { addEventListener: (name: string, fn: () => void) => void listeners.set(name, fn) };
+    const target = { ...events, document: { ...events, visibilityState: "visible" }, setInterval: (fn: () => void) => void (tick = fn) };
+    const { copies } = createTestCopy();
+    const store = createLockStore({ api, copies, saveDelayMs: 5, retryDelayMs: 5, now: () => now, target: target as unknown as Window });
+    const session = store.session(ref);
+    open.push(session);
+    session.start(lock);
+
+    now = IDLE_LOCK_MS - 1;
+    listeners.get("keydown")?.();
+    now = 2 * IDLE_LOCK_MS - 2;
+    tick();
+    expect(session.get().status).toBe("open");
+    now += 1;
+    tick();
+    await vi.waitFor(() => expect(session.get().status).toBe("locked"), soon);
+    expect(store.find(ref.userId, ref.pageId)).toBe(session);
+  });
+});

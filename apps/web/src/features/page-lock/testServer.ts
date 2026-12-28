@@ -1,0 +1,113 @@
+// An in-memory stand-in for the page lock routes, for tests with several tabs
+import { PageId, PageSummary, UserId, WorkspaceId, type PageLockState } from "@tn/core/contracts";
+import * as Y from "yjs";
+import { ApiError } from "../../common/api/index.ts";
+import type { LockRef, PageLockApi } from "./api.ts";
+import { fromBase64 } from "./base64.ts";
+import { createLock } from "./crypto.ts";
+import type { LocalCopy } from "./localCopy.ts";
+import type { NewLock } from "./sessionTypes.ts";
+
+export const ref: LockRef = {
+  account: 0,
+  userId: UserId.parse("01950000-0000-7000-8000-000000000001"),
+  workspaceId: WorkspaceId.parse("01950000-0000-7000-8000-000000000010"),
+  pageId: PageId.parse("01950000-0000-7000-8000-000000000030"),
+};
+
+const noDoc: Y.Doc | null = null;
+
+const page = PageSummary.parse({
+  id: ref.pageId,
+  workspaceId: ref.workspaceId,
+  teamId: "01950000-0000-7000-8000-000000000020",
+  parentType: "team",
+  parentPageId: null,
+  collectionId: null,
+  title: "Diary",
+  icon: null,
+  position: "a0",
+  version: 2,
+  createdBy: ref.userId,
+  updatedAt: "2026-12-09T11:00:00.000Z",
+  trashedAt: null,
+});
+
+const refuse = (code: string): never => {
+  throw new ApiError(code, code, { status: 409 });
+};
+
+export function createTestServer() {
+  let state: PageLockState | null = null;
+  const server = {
+    offline: false,
+    saves: 0,
+    /** The body after the lock was removed */
+    plain: noDoc,
+    state: () => state,
+    async lock(password: string, doc: Y.Doc): Promise<NewLock> {
+      const body = { state: Y.encodeStateAsUpdate(doc), schemaVersion: 5 };
+      const { envelope, pageKey } = await createLock({ pageId: ref.pageId, password, body });
+      state = { envelope, revision: 1 };
+      return { pageKey, key: envelope.key, revision: 1, state: body.state };
+    },
+  };
+  const current = (expected?: { keyId: string; revision: number }): PageLockState => {
+    if (server.offline) throw new ApiError("NETWORK", "offline", { status: 0 });
+    if (state === null) return refuse("PAGE_NOT_LOCKED");
+    const { envelope, revision } = state;
+    if (expected !== undefined && (expected.keyId !== envelope.key.keyId || expected.revision !== revision)) return refuse("STALE_VERSION");
+    return state;
+  };
+  const bump = (next: Partial<PageLockState["envelope"]>, from: PageLockState): { revision: number } => {
+    state = { envelope: { ...from.envelope, ...next }, revision: from.revision + 1 };
+    return { revision: from.revision + 1 };
+  };
+  const api: PageLockApi = {
+    get: async () => current(),
+    source: async () => refuse("PAGE_LOCKED"),
+    lock: async () => refuse("PAGE_LOCKED"),
+    async saveBody(_ref, { keyId, baseRevision, body }) {
+      const from = current({ keyId, revision: baseRevision });
+      server.saves += 1;
+      return bump({ body }, from);
+    },
+    changeKey: async (_ref, { key, baseRevision }) => bump({ key }, current({ keyId: key.keyId, revision: baseRevision })),
+    async remove(_ref, { keyId, baseRevision, ydoc }) {
+      current({ keyId, revision: baseRevision });
+      state = null;
+      server.plain = new Y.Doc();
+      Y.applyUpdate(server.plain, fromBase64(ydoc));
+      return { page };
+    },
+  };
+  return { server, api };
+}
+
+/** This browser's copy of the page, without IndexedDB */
+export function createTestCopy(unsent: Y.Doc | null = null) {
+  const kept: { doc: Y.Doc | null; dropped: boolean } = { doc: unsent, dropped: false };
+  const copies: LocalCopy = {
+    hasUnsent: async () => kept.doc !== null,
+    async mergeInto(_of, doc) {
+      if (kept.doc !== null) Y.applyUpdate(doc, Y.encodeStateAsUpdate(kept.doc));
+    },
+    async drop() {
+      kept.doc = null;
+      kept.dropped = true;
+    },
+    async keepAsUnsent(_ref, doc) {
+      kept.doc = new Y.Doc();
+      Y.applyUpdate(kept.doc, Y.encodeStateAsUpdate(doc));
+    },
+  };
+  return { kept, copies };
+}
+
+export const textOf = (doc: Y.Doc | null | undefined): string => doc?.getText("t").toString() ?? "";
+
+export function docWith(text: string): Y.Doc {
+  const doc = new Y.Doc();
+  doc.getText("t").insert(0, text);
+  return doc;
+}

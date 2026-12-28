@@ -3,7 +3,7 @@ import { z } from "zod";
 import { removeOfflineAccount } from "./accounts.ts";
 import { closeUserResources, getUserDb, markUserWiped, USER_STORES } from "./db.ts";
 import { clearUserPending } from "./pending.ts";
-import { docNames, userDbName } from "./keys.ts";
+import { docName, docNames, userDbName } from "./keys.ts";
 import { unlockUser } from "./sessionLock.ts";
 
 export const PENDING_WIPE_KEY = "tn:v1:pending-wipe";
@@ -209,6 +209,12 @@ async function listPageDbNames(userId: UserId, pageIds: readonly string[], idb: 
     pageIds.some((pageId) => name.startsWith(`${userDbName(userId)}:${pageId}:s`)),
   );
   return new Set([...pageIds.flatMap((pageId) => docNames(userId, pageId)), ...newer]);
+}
+
+/** Deletes this browser's copy of one page body, with its row in the registry */
+export async function wipeDoc(userId: UserId, pageId: string, options: WipeOptions = {}): Promise<void> {
+  await (await getUserDb(userId)).delete("docs", pageId);
+  await deleteDbWithTimeout(docName(userId, pageId), options);
 }
 
 /** Retries any IndexedDB deletions that were previously blocked (called at boot). */

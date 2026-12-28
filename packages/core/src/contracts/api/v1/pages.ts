@@ -49,6 +49,7 @@ export const PageSummary = z
     smallText: z.boolean().optional(),
     cover: PageCoverRead.optional(),
     isTemplate: z.boolean().optional().meta({ description: "True for a database template page (parentType reads `collection`)" }),
+    locked: z.boolean().optional().meta({ description: "True when the body is encrypted with a password; title, icon and cover stay readable" }),
   })
   .meta({ id: "PageSummary", description: "A page as listed in the tree and returned by page writes", examples: [SUMMARY_EXAMPLE] });
 export type PageSummary = z.infer<typeof PageSummary>;
