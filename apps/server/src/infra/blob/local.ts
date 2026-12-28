@@ -5,7 +5,7 @@ import path from "node:path";
 import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AppError } from "../../errors.ts";
-import type { BlobGetResult, BlobPutOptions, BlobStore } from "./port.ts";
+import type { BlobGetResult, BlobPutOptions, BlobRange, BlobStore } from "./port.ts";
 
 const BLOB_KEY_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\/(upload|final|clean|thumb)$/;
 
@@ -98,12 +98,12 @@ export function createLocalBlobStore(root: string): BlobStore {
       await writeAtomicStream(targetPath, body, opts.contentLength);
     },
 
-    async get(key: string): Promise<BlobGetResult | null> {
+    async get(key: string, range?: BlobRange): Promise<BlobGetResult | null> {
       const targetPath = resolveSafePath(rootPath, key);
       try {
         const info = await stat(targetPath);
         if (!info.isFile()) return null;
-        return { stream: createReadStream(targetPath), size: info.size };
+        return { stream: createReadStream(targetPath, range), size: range === undefined ? info.size : range.end - range.start + 1 };
       } catch (err) {
         if (isEnoent(err)) return null;
         throw err;

@@ -1,0 +1,32 @@
+{
+  "update": "AROf/rn7CAAHAQ5kb2N1bWVudC1zdG9yZQMKYmxvY2tHcm91cAcAn/65+wgAAw5ibG9ja0NvbnRhaW5lcgcAn/65+wgBAwV2aWRlbygAn/65+wgCDXRleHRBbGlnbm1lbnQBdwRsZWZ0KACf/rn7CAIPYmFja2dyb3VuZENvbG9yAXcHZGVmYXVsdCgAn/65+wgCBG5hbWUBdwtoYXJib3VyLm1wNCgAn/65+wgCA3VybAF3Mi9hcGkvdjEvZmlsZXMvMDE5NTAwMDAtMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDQwKACf/rn7CAIHY2FwdGlvbgF3E1RoZSBoYXJib3VyIGF0IG5vb24oAJ/+ufsIAgtzaG93UHJldmlldwF4KACf/rn7CAIMcHJldmlld1dpZHRoAX2gBygAn/65+wgBAmlkAXcFbWVkLTGHn/65+wgBAw5ibG9ja0NvbnRhaW5lcgcAn/65+wgLAwVhdWRpbygAn/65+wgMD2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAJ/+ufsIDARuYW1lAXcNaW50ZXJ2aWV3Lm1wMygAn/65+wgMA3VybAF3Mi9hcGkvdjEvZmlsZXMvMDE5NTAwMDAtMDAwMC03MDAwLTgwMDAtMDAwMDAwMDAwMDQxKACf/rn7CAwHY2FwdGlvbgF3ACgAn/65+wgMC3Nob3dQcmV2aWV3AXgoAJ/+ufsICwJpZAF3BW1lZC0yAA==",
+  "blocks": [
+    {
+      "id": "med-1",
+      "type": "video",
+      "props": {
+        "textAlignment": "left",
+        "backgroundColor": "default",
+        "name": "harbour.mp4",
+        "url": "/api/v1/files/01950000-0000-7000-8000-000000000040",
+        "caption": "The harbour at noon",
+        "showPreview": true,
+        "previewWidth": 480
+      },
+      "children": []
+    },
+    {
+      "id": "med-2",
+      "type": "audio",
+      "props": {
+        "backgroundColor": "default",
+        "name": "interview.mp3",
+        "url": "/api/v1/files/01950000-0000-7000-8000-000000000041",
+        "caption": "",
+        "showPreview": true
+      },
+      "children": []
+    }
+  ],
+  "markdown": "<figure><video src=\"/api/v1/files/01950000-0000-7000-8000-000000000040\" controls></video><figcaption>The harbour at noon</figcaption></figure>\n\n<audio src=\"/api/v1/files/01950000-0000-7000-8000-000000000041\" controls></audio>\n"
+}

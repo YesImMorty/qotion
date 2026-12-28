@@ -96,12 +96,13 @@ export const getFileContentDoc = routeSchema({
   operationId: "getFileContent",
   summary: "Download a file",
   description:
-    "Serves a ready file to any signed-in device account that may read its page: inline for raster images, else as " +
-    "an attachment. With S3 storage answers a 60 second redirect. Unknown, not ready and not allowed all answer 404.",
+    "Serves a ready file to any signed-in device account that may read its page: inline for raster images, " +
+    "else as an attachment. Video and audio keep their type, so a page can play them, and honour a single byte Range. " +
+    "Everything else answers a 60 second redirect with S3 storage. Unknown, not ready and not allowed all answer 404.",
   tags: ["files"],
   auth: "device",
   params: FileIdParam,
-  response: { status: 200, binary: { contentType: OCTET, description: "The file's bytes" }, redirectStatus: 302 },
+  response: { status: 200, binary: { contentType: OCTET, description: "The file's bytes" }, redirectStatus: 302, ranges: true },
   errors: ["NOT_FOUND"],
 });
 

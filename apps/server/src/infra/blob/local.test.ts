@@ -84,6 +84,15 @@ describe("createLocalBlobStore", () => {
     await expect(store.delete(VALID_UPLOAD)).resolves.toBeUndefined();
   });
 
+  it("reads one byte range, both ends included", async () => {
+    const store = createLocalBlobStore(root);
+    await store.put(VALID_FINAL, Buffer.from("0123456789"), { contentType: "video/mp4", contentLength: 10 });
+    const part = await store.get(VALID_FINAL, { start: 2, end: 5 });
+    expect(part?.size).toBe(4);
+    expect((await readStream(part!.stream)).toString()).toBe("2345");
+    expect(await store.get(VALID_UPLOAD, { start: 0, end: 0 })).toBeNull();
+  });
+
   it("aborts streamed writes over declared contentLength and leaves no file behind", async () => {
     const store = createLocalBlobStore(root);
     const oversized = Readable.from([Buffer.from("1234"), Buffer.from("5678")]);

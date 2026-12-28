@@ -14,8 +14,8 @@ export type DocMigrationRegistry = { target: number; steps: readonly DocMigratio
 
 /** v2 only adds the `pageMention` inline, so v1 docs need no edit: the step just stamps the version, which makes
  *  editors older than v2 read-only on the page (they would drop the unknown node). v3 merges extra root block
- *  groups into the first. v4 adds the `callout` block and v5 the `dateMention`
- *  inline: stamps only, like v2. */
+ *  groups into the first. v4 adds the `callout` block, v5 the `dateMention`
+ *  inline and v6 the `video` and `audio` blocks: stamps only, like v2. */
 export const DOC_MIGRATIONS: DocMigrationRegistry = {
   target: DOC_SCHEMA_VERSION,
   steps: [
@@ -23,6 +23,7 @@ export const DOC_MIGRATIONS: DocMigrationRegistry = {
     { from: 2, to: 3, up: mergeRootGroups },
     { from: 3, to: 4, up: () => undefined },
     { from: 4, to: 5, up: () => undefined },
+    { from: 5, to: 6, up: () => undefined },
   ],
 };
 

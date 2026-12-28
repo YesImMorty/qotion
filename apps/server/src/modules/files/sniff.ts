@@ -3,6 +3,25 @@ import { fileTypeFromBuffer } from "file-type";
 /** Raster types that go through sharp (metadata strip + thumbnail). SVG and everything else never do. */
 export const RASTER_MIMES: ReadonlySet<string> = new Set(["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"]);
 
+/** Video and audio the browser may play in place: the sniffer's name for a type to the one it is served with. */
+const PLAYABLE_MIMES: ReadonlyMap<string, string> = new Map([
+  ["video/mp4", "video/mp4"],
+  ["video/x-m4v", "video/mp4"],
+  ["video/quicktime", "video/quicktime"],
+  ["video/webm", "video/webm"],
+  ["video/ogg", "video/ogg"],
+  ["audio/mpeg", "audio/mpeg"],
+  ["audio/mp4", "audio/mp4"],
+  ["audio/x-m4a", "audio/mp4"],
+  ["audio/ogg", "audio/ogg"],
+  ["audio/ogg; codecs=opus", "audio/ogg"],
+  ["audio/wav", "audio/wav"],
+  ["audio/flac", "audio/flac"],
+]);
+
+/** The type to play a file as, or null when its bytes are not a known video or audio format. */
+export const playableMime = (sniffed: string | null): string | null => (sniffed === null ? null : (PLAYABLE_MIMES.get(sniffed) ?? null));
+
 /** Bytes the content sniffer needs from the start of a file. */
 export const SNIFF_BYTES = 4100;
 

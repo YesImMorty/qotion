@@ -1,5 +1,5 @@
 import { Readable } from "node:stream";
-import type { BlobGetResult, BlobPutOptions, BlobStore } from "../../src/infra/blob/port.ts";
+import type { BlobGetResult, BlobPutOptions, BlobRange, BlobStore } from "../../src/infra/blob/port.ts";
 
 type StoredBlob = {
   data: Buffer;
@@ -30,10 +30,11 @@ export function createMemoryBlobStore(): MemoryBlobStore {
       entries.set(key, { data, contentType: opts.contentType });
     },
 
-    async get(key: string): Promise<BlobGetResult | null> {
+    async get(key: string, range?: BlobRange): Promise<BlobGetResult | null> {
       const entry = entries.get(key);
       if (!entry) return null;
-      return { stream: Readable.from(entry.data), size: entry.data.length };
+      const data = range === undefined ? entry.data : entry.data.subarray(range.start, range.end + 1);
+      return { stream: Readable.from(data), size: data.length };
     },
 
     async head(key: string, bytes: number): Promise<Buffer | null> {

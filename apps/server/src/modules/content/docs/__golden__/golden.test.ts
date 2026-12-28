@@ -31,6 +31,7 @@ describe("golden doc corpus", () => {
       "hostile-raw-html.json",
       "image.json",
       "lists+checklist.json",
+      "media.json",
       "mention.json",
       "mergedRootGroups.json",
       "pageMention.json",

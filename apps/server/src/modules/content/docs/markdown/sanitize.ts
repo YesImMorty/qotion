@@ -5,6 +5,7 @@ import {
   checkDocLimits,
   isAllowedHref,
   isAllowedMediaUrl,
+  isUploadedFileUrl,
   InlineDateMention,
   PageId,
   type BlockTree,
@@ -12,6 +13,12 @@ import {
 import { AppError } from "../../../../errors.ts";
 
 const ALLOWED_BLOCK_TYPES = new Set<string>(BLOCK_TYPES);
+const MEDIA_URL_RULES: Readonly<Record<string, ((url: string) => boolean) | undefined>> = {
+  image: isAllowedMediaUrl,
+  file: isAllowedMediaUrl,
+  video: isUploadedFileUrl,
+  audio: isUploadedFileUrl,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -110,9 +117,10 @@ function sanitizeTableContent(raw: unknown): unknown {
 
 function sanitizeProps(type: string, rawProps: unknown): { ok: boolean; props?: Record<string, unknown> } {
   if (!isRecord(rawProps)) return { ok: true };
-  if (type === "image" || type === "file") {
+  const isMediaUrl = MEDIA_URL_RULES[type];
+  if (isMediaUrl !== undefined) {
     const url = rawProps.url;
-    if (typeof url !== "string" || (url !== "" && !isAllowedMediaUrl(url))) {
+    if (typeof url !== "string" || (url !== "" && !isMediaUrl(url))) {
       return { ok: false };
     }
     const next: Record<string, unknown> = { ...rawProps };

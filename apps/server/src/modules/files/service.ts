@@ -21,7 +21,8 @@ export type FilesService = {
   complete: Op<{ fileId: FileId }, FileResponse>;
   getMeta: Op<{ fileId: FileId }, FileResponse>;
   putContent: AnySessionOp<PutContentInput, void>;
-  read: AnySessionOp<{ fileId: FileId }, FileDownload>;
+  /** `range` is the raw `Range` header; only video and audio honour it. */
+  read: AnySessionOp<{ fileId: FileId; range?: string | undefined }, FileDownload>;
   readThumb: AnySessionOp<{ fileId: FileId }, FileDownload>;
   /**
    * Server-internal (the derive job, inside its own transaction): the one member that is not an `op`, so

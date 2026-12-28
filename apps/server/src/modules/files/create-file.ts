@@ -41,7 +41,7 @@ export function createFileOp(deps: FilesServiceDeps, facts: FileFacts): Op<Creat
       const page = await deps.pages.getFacts(input.pageId);
       if (page === null || page.workspaceId !== ctx.workspaceId) throw new AppError("NOT_FOUND");
       if (page.trashedAt !== null) throw new AppError("PAGE_TRASHED");
-      if (input.size > deps.env.filesMaxBytes) throw new AppError("FILE_TOO_LARGE");
+      if (input.size > deps.env.filesMaxBytes) throw new AppError("FILE_TOO_LARGE", undefined, { maxBytes: deps.env.filesMaxBytes });
       const id = FileId.parse(deps.newId());
       const row = await insertFile(deps.db.orm, {
         id,

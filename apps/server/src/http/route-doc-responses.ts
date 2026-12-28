@@ -36,6 +36,10 @@ function successResponses(success: RouteResponse<z.ZodType>): Record<number, unk
     if (success.redirectStatus !== undefined) {
       out[success.redirectStatus] = redirectContent("Redirects to where the bytes are served (see Location)");
     }
+    if (success.ranges === true) {
+      out[206] = binaryContent({ ...success.binary, description: "The bytes of the requested range (see Content-Range)" });
+      out[416] = content(ApiError, "RANGE_NOT_SATISFIABLE");
+    }
     return out;
   }
   return {

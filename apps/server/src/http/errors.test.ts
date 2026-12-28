@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildTestApp } from "../../test/harness/app.ts";
 import { AppError } from "../errors.ts";
+import { mapError } from "./errors.ts";
 
 let app: FastifyInstance;
 
@@ -35,6 +36,12 @@ describe("error mapping", () => {
     expect(body.error.code).toBe("ACCOUNT_MISMATCH");
     expect(body.error.requestId).toBeTypeOf("string");
     expect(res.body).not.toMatch(/stack|secret internal detail|SELECT/);
+  });
+
+  it("FILE_TOO_LARGE carries the upload limit and nothing else of its details", () => {
+    const { body } = mapError(new AppError("FILE_TOO_LARGE", undefined, { maxBytes: 1024, path: "/srv" }), "r1");
+    expect(body.error).toEqual({ code: "FILE_TOO_LARGE", message: "File too large", details: { maxBytes: 1024 }, requestId: "r1" });
+    expect(mapError(new AppError("FILE_TOO_LARGE"), "r1").body.error).not.toHaveProperty("details");
   });
 
   it("an unknown error → 500 INTERNAL without its text", async () => {

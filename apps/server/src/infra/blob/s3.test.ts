@@ -1,4 +1,5 @@
 import { CopyObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { createBlobStore } from "./index.ts";
 import { createS3BlobStore, type S3BlobStoreConfig } from "./s3.ts";
@@ -77,6 +78,19 @@ describe("createS3BlobStore", () => {
     });
 
     expect(await store.get(KEY_FINAL)).toBeNull();
+  });
+
+  it("asks the store for the range only", async () => {
+    const ranges: Array<string | undefined> = [];
+    const send = async (cmd: GetObjectCommand) => {
+      ranges.push(cmd.input.Range);
+      return { Body: Readable.from(["2345"]), ContentLength: 4 };
+    };
+    const store = createS3BlobStore(S3_CONFIG, { send } as unknown as S3Client);
+
+    expect((await store.get(KEY_FINAL, { start: 2, end: 5 }))?.size).toBe(4);
+    await store.get(KEY_FINAL);
+    expect(ranges).toEqual(["bytes=2-5", undefined]);
   });
 });
 

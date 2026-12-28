@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { DOC_LIMITS, DocBlock } from "@tn/core/contracts";
 import { describe, expect, it } from "vitest";
 import { AppError } from "../../../../errors.ts";
+import { newId } from "../../../../ids.ts";
 import { markdownToBlocks } from "./convert.ts";
 import { sanitizeBlocks } from "./sanitize.ts";
 
@@ -61,6 +62,13 @@ describe("sanitizeBlocks & markdownToBlocks", () => {
       { id: "f-1", type: "file", props: { url: "http://evil.example/a.pdf", name: "a.pdf" }, children: [] },
     ]);
     expect(droppedFile).toEqual([]);
+  });
+
+  it("drops a video or audio block that is not an uploaded file", () => {
+    const player = (type: string, url: string) => ({ id: type, type, props: { url, name: "a" }, children: [] });
+    const own = `/api/v1/files/${newId()}`;
+    expect(sanitizeBlocks([player("video", "https://example.com/a.mp4"), player("audio", "https://example.com/a.mp3")])).toEqual([]);
+    expect(sanitizeBlocks([player("video", own), player("audio", own)])).toHaveLength(2);
   });
 
   it("keeps allowed /api/v1/files/<id> and https:// media and http(s)/mailto links", async () => {

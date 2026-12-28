@@ -89,3 +89,9 @@ export const FileResponse = z
   .object({ file: FileMeta })
   .meta({ id: "FileResponse", description: "A single file's metadata", examples: [{ file: FILE_EXAMPLE }] });
 export type FileResponse = z.infer<typeof FileResponse>;
+
+export const FileTooLargeDetails = z.object({ maxBytes: z.number().int().positive() }).meta({
+  id: "FileTooLargeDetails",
+  description: "`details` of a FILE_TOO_LARGE answer to an upload; older servers send none",
+  examples: [{ maxBytes: 52_428_800 }],
+});

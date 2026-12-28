@@ -27,6 +27,7 @@ export function blockText(block: DocBlock, mention: MentionName): string {
   }
   if (block.type === "image") return block.props.caption;
   if (block.type === "file") return block.props.name;
+  if (block.type === "video" || block.type === "audio") return [block.props.name, block.props.caption].filter(Boolean).join(" ");
   if (block.type === "divider" || block.type === "databaseView") return "";
   return inlineText(block.content, mention);
 }

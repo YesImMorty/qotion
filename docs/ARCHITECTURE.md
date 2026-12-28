@@ -179,6 +179,10 @@ export function parseViewConfig(raw: unknown): ViewConfig {     // upgrade chain
 - Editors send `editorSchemaVersion` in the Hocuspocus connection params **from day 1**. Missing or
   lower than the doc's → `connection.readOnly = true` and a reload prompt. Enforced server-side,
   because an old editor would drop unknown nodes and sync the deletion.
+- Read-only does not cover the reload: the old editor has already dropped the node from its local copy, and the new
+  one would sync that. So page content holding a node newer than the editor (`DOC_NODE_SINCE`) is not sent to it, and
+  each schema version keeps its own IndexedDB copy, taking over what an older one left. A new block or inline type
+  goes into `DOC_NODE_SINCE` with its version.
 - BlockNote major upgrades that change default blocks are treated as schema bumps.
 - `blocks` (derived JSON) and Markdown export are the escape hatch. `cli/rebuild-derived` rebuilds
   `blocks` and search columns from `page_docs`.
@@ -226,6 +230,9 @@ export function parseViewConfig(raw: unknown): ViewConfig {     // upgrade chain
 
 - Blobs are deleted only by a GC job, with a grace period longer than backup retention, so a
   restored backup never points at a deleted blob.
+
+- Only raster images, video and audio confirmed by the sniffer are served with their own type, and only images inline.
+  Video and audio are streamed through the server with byte ranges, also with S3 storage; everything else on S3 is a redirect to a signed URL.
 
 ## 5. Fitness functions (CI)
 

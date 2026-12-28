@@ -1,6 +1,7 @@
 // Notion-flavoured Markdown's inline tags (what Notion's `fetch` returns), rewritten into plain Markdown before
 // BlockNote parses it. Dates and empty paragraphs become sentinels that `notion-tokens.ts` turns back into content.
-import { dateToken, EMPTY_PARAGRAPH, fileToken } from "./notion-tokens.ts";
+import { decodeAttr } from "./media-attr.ts";
+import { dateToken, EMPTY_PARAGRAPH, fileToken, type Player } from "./notion-tokens.ts";
 
 const ATTR = /([\w-]+)\s*=\s*"([^"]*)"/g;
 /** `<p />`, `<p></p>` and `<empty-block/>`: Notion's empty paragraph. */
@@ -69,7 +70,7 @@ const OWN_FILE = /^\/api\/v1\/files\/[0-9a-f-]{36}$/i;
 const mediaNoun = (kind: string): string => (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio" ? kind : "file");
 
 const ownImage = (kind: string, url: string | undefined): url is string => kind === "image" && url !== undefined && OWN_FILE.test(url);
-/** A non-image file already stored here: it becomes a `file` block, not a link. */
+/** A non-image file already stored here: it becomes a file, video or audio block, not a link. */
 const ownFile = (kind: string, url: string | undefined): url is string =>
   (kind === "file" || kind === "pdf" || kind === "video" || kind === "audio") && url !== undefined && OWN_FILE.test(url);
 
@@ -78,11 +79,15 @@ function mediaTag(kind: string, raw: string, caption: string | undefined): strin
   const given = a.source ?? a.src ?? a.url;
   const label = caption?.trim() ?? "";
   if (ownImage(kind, given)) return `![${label.replace(/[\\[\]]/g, "\\$&")}](${given})`;
-  if (ownFile(kind, given)) return fileToken(label === "" ? "file" : label, given);
+  if (ownFile(kind, given)) return fileToken(label === "" ? "file" : label, given, playerFor(kind, a.caption));
   const source = httpsUrl(given);
   if (source !== undefined) return link(label === "" ? source : label, source);
   const note = `*(${mediaNoun(kind)} not imported)*`;
   return label === "" ? note : `${escapeText(label)} ${note}`;
+}
+
+function playerFor(kind: string, caption = ""): Player | undefined {
+  return kind === "video" || kind === "audio" ? { type: kind, caption: decodeAttr(caption) } : undefined;
 }
 
 /** A child page or database: a link to it when it has an https URL, else its title. */

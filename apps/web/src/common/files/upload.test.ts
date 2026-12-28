@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, configureApi } from "../api/index.ts";
 import { reportUnreachable, resetConnectivity } from "../offline/connectivity.ts";
 import { toastStore } from "../ui/index.ts";
-import { uploadFile } from "./upload.ts";
+import { uploadFile, UploadReportedError } from "./upload.ts";
 
 const USER = UserId.parse("01950000-0000-7000-8000-00000000000a");
 const WS = WorkspaceId.parse("01950000-0000-7000-8000-0000000000aa");
@@ -30,11 +30,11 @@ function json(body: unknown, status = 200): Response {
 }
 
 const ACCOUNTS = { accounts: [{ index: 0, userId: USER, email: "a@example.com", name: "A", image: null }] };
-const TOO_LARGE = { error: { code: "FILE_TOO_LARGE", message: "too large", requestId: "r1" } };
+const tooLargeBody = (details?: unknown) => ({ error: { code: "FILE_TOO_LARGE", message: "too large", requestId: "r1", details } });
 const NOT_FOUND = { error: { code: "NOT_FOUND", message: "no route", requestId: "r2" } };
 
-function createResponse(tooLarge: boolean): Response {
-  if (tooLarge) return json(TOO_LARGE, 413);
+function createResponse(tooLarge: boolean, details: unknown): Response {
+  if (tooLarge) return json(tooLargeBody(details), 413);
   const created = meta("pending") as { file: unknown };
   const headers = { "Content-Type": "application/octet-stream" };
   const upload = { method: "PUT", url: UPLOAD_URL, headers, expiresAt: "2026-12-09T11:15:00.000Z" };
@@ -42,12 +42,12 @@ function createResponse(tooLarge: boolean): Response {
 }
 
 /** Scripted fake: `metaStatuses` are served by successive GETs of the file meta. */
-function fakeServer(opts: { createStatus?: number; metaStatuses?: string[] }): { fetch: typeof fetch; calls: Call[] } {
+function fakeServer(opts: { createStatus?: number; details?: unknown; metaStatuses?: string[] }): { fetch: typeof fetch; calls: Call[] } {
   const calls: Call[] = [];
   const statuses = [...(opts.metaStatuses ?? [])];
   const routes: Record<string, () => Response> = {
     "GET /api/v1/accounts": () => json(ACCOUNTS),
-    [`POST ${BASE}`]: () => createResponse(opts.createStatus === 413),
+    [`POST ${BASE}`]: () => createResponse(opts.createStatus === 413, opts.details),
     [`PUT ${UPLOAD_URL}`]: () => new Response(null, { status: 204 }),
     [`POST ${BASE}/${FILE_ID}/complete`]: () => json(meta("processing")),
     [`GET ${BASE}/${FILE_ID}`]: () => json(meta(statuses.shift() ?? "ready")),
@@ -111,6 +111,17 @@ describe("uploadFile", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ code: "FILE_TOO_LARGE", status: 413 });
     expect(server.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it.each([
+    [52_428_800, "50 MB"],
+    [1_500_000, "1 MB"],
+    [204_800, "200 KB"],
+  ])("a limit of %i bytes is named in one toast", async (maxBytes, size) => {
+    const server = fakeServer({ createStatus: 413, details: { maxBytes } });
+    configureApi({ fetch: server.fetch });
+    await expect(uploadFile(INPUT, { fetch: server.fetch })).rejects.toBeInstanceOf(UploadReportedError);
+    expect(toastStore.getState().map((toast) => toast.message)).toEqual([`a.png is too large: files can be up to ${size}`]);
   });
 
   it("fails with TIMEOUT when processing outlasts 30 s", async () => {

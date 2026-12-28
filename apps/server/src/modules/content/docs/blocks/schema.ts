@@ -135,6 +135,8 @@ export const serverDocSchema = BlockNoteSchema.create({
     table: defaultBlockSpecs.table,
     image: defaultBlockSpecs.image,
     file: defaultBlockSpecs.file,
+    video: defaultBlockSpecs.video,
+    audio: defaultBlockSpecs.audio,
     databaseView: databaseViewSpec(),
     callout: calloutSpec(),
   },

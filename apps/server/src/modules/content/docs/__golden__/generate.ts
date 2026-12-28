@@ -77,6 +77,22 @@ const GOLDEN_SPECS: readonly GoldenSpec[] = [
     ],
   },
   {
+    name: "media",
+    blocks: [
+      {
+        id: "med-1",
+        type: "video",
+        props: {
+          url: "/api/v1/files/01950000-0000-7000-8000-000000000040",
+          name: "harbour.mp4",
+          caption: "The harbour at noon",
+          previewWidth: 480,
+        },
+      },
+      { id: "med-2", type: "audio", props: { url: "/api/v1/files/01950000-0000-7000-8000-000000000041", name: "interview.mp3" } },
+    ],
+  },
+  {
     name: "databaseView",
     blocks: [
       {

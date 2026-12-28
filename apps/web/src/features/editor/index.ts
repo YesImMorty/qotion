@@ -9,4 +9,4 @@ export type { CollabEditorProps } from "./CollabEditor.tsx";
 export type { MoveBlocksHandler, MoveOrigin } from "./moveBlocks.ts";
 
 /** The image-block upload path, reused for page covers. */
-export { uploadFile, UploadOfflineError, type UploadFileInput } from "../../common/files/upload.ts";
+export { uploadFile, UploadReportedError, type UploadFileInput } from "../../common/files/upload.ts";

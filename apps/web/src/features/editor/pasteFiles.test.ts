@@ -32,6 +32,22 @@ describe("insertFiles", () => {
     expect(editor.document[1]?.props).toMatchObject({ url: "/api/v1/files/1", name: "shot.png" });
   });
 
+  it.each([
+    ["clip.mp4", "video/mp4", "video"],
+    ["clip.mov", "video/quicktime", "video"],
+    ["talk.mp3", "audio/mpeg", "audio"],
+    ["talk.wav", "audio/x-wav", "audio"],
+    ["clip.avi", "video/x-msvideo", "file"],
+    ["logo.svg", "image/svg+xml", "file"],
+    ["notes.pdf", "application/pdf", "file"],
+    ["unnamed", "", "file"],
+  ])("%s (%s) becomes a block of type %s", async (name, type, block) => {
+    const { editor, target } = setup(async () => "/api/v1/files/1");
+    await insertFiles(editor, [new File(["x"], name, { type })], target);
+    expect(types(editor)).toEqual(["paragraph", block, "paragraph"]);
+    expect(editor.document[1]?.props).toMatchObject({ url: "/api/v1/files/1", name });
+  });
+
   it("inserts nothing and says so when offline", async () => {
     vi.stubGlobal("navigator", { onLine: false });
     const upload = vi.fn(async () => "/api/v1/files/1");

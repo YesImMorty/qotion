@@ -11,6 +11,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type {
   BlobGetResult,
   BlobPutOptions,
+  BlobRange,
   BlobSignedGetOptions,
   BlobSignedPutOptions,
   BlobStore,
@@ -62,9 +63,10 @@ function buildS3Client(config: S3BlobStoreConfig): S3Client {
   return new S3Client(clientConfig);
 }
 
-async function getS3Object(client: S3Client, bucket: string, key: string): Promise<BlobGetResult | null> {
+async function getS3Object(client: S3Client, at: { Bucket: string; Key: string }, range?: BlobRange): Promise<BlobGetResult | null> {
   try {
-    const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    const part = range === undefined ? {} : { Range: `bytes=${range.start}-${range.end}` };
+    const res = await client.send(new GetObjectCommand({ ...at, ...part }));
     if (!(res.Body instanceof Readable)) {
       throw new Error("S3 GetObject response body is not a Readable stream");
     }
@@ -119,7 +121,7 @@ export function createS3BlobStore(config: S3BlobStoreConfig, clientOverride?: S3
       );
     },
 
-    get: (key: string) => getS3Object(client, bucket, key),
+    get: (key: string, range?: BlobRange) => getS3Object(client, { Bucket: bucket, Key: key }, range),
     head: (key: string, bytes: number) => headS3Object({ client, bucket, key, bytes }),
 
     async copy(from: string, to: string): Promise<void> {

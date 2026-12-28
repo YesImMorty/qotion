@@ -1,4 +1,4 @@
-import { ERROR_STATUS, type ApiError } from "@tn/core/contracts";
+import { ERROR_STATUS, FileTooLargeDetails, type ApiError } from "@tn/core/contracts";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import fp from "fastify-plugin";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
@@ -71,12 +71,20 @@ export function mapError(error: unknown, requestId: string): MappedError {
     };
   }
   if (error instanceof AppError) {
-    // Fixed text per code: the thrown message and details stay in the logs.
+    // Fixed text per code: the thrown message and details stay in the logs, except the upload limit.
+    const limit = error.code === "FILE_TOO_LARGE" ? FileTooLargeDetails.safeParse(error.details) : undefined;
     const status = ERROR_STATUS[error.code];
     return {
       status,
       clientFault: status < 500,
-      body: { error: { code: error.code, message: humanize(error.code), requestId } },
+      body: {
+        error: {
+          code: error.code,
+          message: humanize(error.code),
+          ...(limit?.success === true ? { details: limit.data } : {}),
+          requestId,
+        },
+      },
     };
   }
   const status = clientStatus(error);

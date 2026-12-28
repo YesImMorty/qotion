@@ -105,6 +105,8 @@ describe("flattenBlocks", () => {
     table: true,
     image: true,
     file: true,
+    video: true,
+    audio: true,
     databaseView: true,
     callout: false,
   };

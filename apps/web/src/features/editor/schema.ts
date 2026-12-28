@@ -8,12 +8,13 @@ import {
 import { blockKeys } from "./blockKeys.ts";
 import { codeBlock } from "./blocks/code/codeBlock.ts";
 import { blockRegistry } from "./blocks/index.ts";
+import { audioBlock, videoBlock } from "./blocks/media/playerBlocks.ts";
 import { DateMention } from "./inline/DateMention.tsx";
 import { Mention } from "./inline/Mention.tsx";
 import { PageMention } from "./inline/PageMention.tsx";
 import { pastePageLink } from "./mentions/pastePageLink.ts";
 
-// Doc schema v2 (core contracts BLOCK_TYPES): the BlockNote defaults minus audio/video, headings 1-3,
+// The core contracts' BLOCK_TYPES: the BlockNote defaults with audio and video for uploaded files only, headings 1-3,
 // plus the custom databaseView block and the mention, pageMention and dateMention inlines.
 const {
   bulletListItem,
@@ -78,6 +79,7 @@ export const listEnterOutdent = createExtension({
 
 export const editorSchema = BlockNoteSchema.create({
   blockSpecs: {
+    audio: audioBlock,
     bulletListItem,
     checkListItem,
     codeBlock,
@@ -90,6 +92,7 @@ export const editorSchema = BlockNoteSchema.create({
     table,
     toggleListItem: { ...toggleListItem, extensions: [...(toggleListItem.extensions ?? []), toggleShortcut] },
     heading: createHeadingBlockSpec({ levels: [1, 2, 3] }),
+    video: videoBlock,
     ...blockRegistry.specs,
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention, pageMention: PageMention, dateMention: DateMention },

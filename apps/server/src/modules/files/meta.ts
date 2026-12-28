@@ -18,5 +18,6 @@ export function toMeta(row: FileRow): FileMeta {
 
 /** What a download resolves to; `routes.ts` turns it into a reply. */
 export type FileDownload =
-  | { kind: "stream"; stream: Readable; size: number; headers: Record<string, string> }
+  | { kind: "stream"; status: 200 | 206; stream: Readable; size: number; headers: Record<string, string> }
+  | { kind: "unsatisfiable"; headers: Record<string, string> }
   | { kind: "redirect"; url: string };

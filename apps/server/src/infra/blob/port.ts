@@ -5,8 +5,12 @@ export type BlobPutOptions = {
   contentLength: number;
 };
 
+/** Inclusive byte positions, both inside the object. */
+export type BlobRange = { start: number; end: number };
+
 export type BlobGetResult = {
   stream: Readable;
+  /** Bytes in `stream`: the whole object, or the range asked for. */
   size: number;
 };
 
@@ -25,7 +29,7 @@ export type BlobSignedPutOptions = {
 /** Vendor-neutral object storage port; local disk and S3-compatible implementations live beside this file. */
 export interface BlobStore {
   put(key: string, body: Readable | Buffer, opts: BlobPutOptions): Promise<void>;
-  get(key: string): Promise<BlobGetResult | null>;
+  get(key: string, range?: BlobRange): Promise<BlobGetResult | null>;
   head(key: string, bytes: number): Promise<Buffer | null>;
   copy(from: string, to: string): Promise<void>;
   delete(key: string): Promise<void>;

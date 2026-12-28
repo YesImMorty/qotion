@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { FILES_READ_LIMIT, UPLOAD_SESSION_LIMIT, UPLOAD_USER_LIMIT } from "../../http/rate-limit.ts";
 import { requireActor, requireAnySessionCtx } from "../../http/request-ctx.ts";
@@ -30,8 +30,17 @@ const servedHeaders = new WeakMap<FastifyReply, Record<string, string>>();
 
 function sendDownload(reply: FastifyReply, found: FileDownload): FastifyReply {
   if (found.kind === "redirect") return reply.redirect(found.url, 302);
+  if (found.kind === "unsatisfiable") {
+    const error = { code: "RANGE_NOT_SATISFIABLE", message: "Range not satisfiable", requestId: reply.request.id };
+    return reply.code(416).headers(found.headers).send({ error });
+  }
   servedHeaders.set(reply, found.headers);
-  return reply.headers(found.headers).send(found.stream);
+  return reply.code(found.status).headers(found.headers).send(found.stream);
+}
+
+/** With `If-Range` the client wants the whole file unless its validator matches, and we never send one. */
+function rangeOf(req: FastifyRequest): string | undefined {
+  return req.method === "GET" && req.headers["if-range"] === undefined ? req.headers.range : undefined;
 }
 
 /** `Content-Length` as a number, or undefined when missing or not a plain non-negative integer. */
@@ -72,7 +81,7 @@ export const filesRoutes: FastifyPluginAsync<FilesRoutesOptions> = async (app, o
   });
 
   typed.get("/api/v1/files/:fileId", { schema: getFileContentDoc, config: { rateLimit: FILES_READ_LIMIT } }, async (req, reply) =>
-    sendDownload(reply, await files.read(requireAnySessionCtx(req), { fileId: req.params.fileId })),
+    sendDownload(reply, await files.read(requireAnySessionCtx(req), { fileId: req.params.fileId, range: rangeOf(req) })),
   );
 
   typed.get("/api/v1/files/:fileId/thumb", { schema: getFileThumbDoc, config: { rateLimit: FILES_READ_LIMIT } }, async (req, reply) =>

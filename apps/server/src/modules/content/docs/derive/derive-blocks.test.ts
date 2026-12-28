@@ -166,6 +166,29 @@ describe("createDeriveBlocksHandler", () => {
     expect(logs.some((l) => l.msg.includes("dropped invalid block"))).toBe(true);
   });
 
+  it("indexes a video and an audio block and keeps their files, also one in a block that does not validate", async () => {
+    const w = await seedWorld();
+    const [clip, talk, odd] = [FileId.parse(newId()), FileId.parse(newId()), FileId.parse(newId())];
+    const url = (id: string) => `/api/v1/files/${id}`;
+    const doc = blocksToYDoc([
+      { id: "v", type: "video", props: { url: url(clip), name: "harbour.mp4", caption: "At noon" } },
+      { id: "p", type: "bulletListItem", content: "Talks", children: [{ id: "a", type: "audio", props: { url: url(talk), name: "talk.mp3" } }] },
+      { id: "x", type: "video", props: { url: url(odd), name: "odd.mp4", caption: "c".repeat(2_001) } },
+    ]);
+    await seedYDoc(w.workspaceId, w.pageId, doc);
+    const files = makeFakeFiles();
+    await createDeriveBlocksHandler({ db: getTestDb(), files: files.port, now: () => FIXED_NOW, log: () => undefined })({
+      v: 1,
+      workspaceId: w.workspaceId,
+      pageId: w.pageId,
+    });
+
+    expect([...(files.calls[0]?.fileIds ?? [])].sort()).toEqual([clip, talk, odd].sort());
+    const [row] = await getTestDb().orm.select({ bodyText: pageDocs.bodyText, preview: pageDocs.preview }).from(pageDocs).where(eq(pageDocs.pageId, w.pageId));
+    expect(row?.bodyText).toBe("harbour.mp4 At noon\nTalks\ntalk.mp3");
+    expect(row?.preview).toMatchObject({ kind: "text", lines: [{ text: "harbour.mp4 At noon" }, { text: "Talks" }, { text: "talk.mp3" }] });
+  });
+
   it("skips and logs when document depth exceeds 50", async () => {
     const w = await seedWorld();
     let nested: Parameters<typeof blocksToYDoc>[0][number] = {

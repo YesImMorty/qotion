@@ -22,7 +22,7 @@ export interface Opened {
 }
 
 const WIDTH = 240;
-const OTHER_NAMES: Record<string, string> = { table: "Table", image: "Image", file: "File", divider: "Divider", databaseView: "Database" };
+const OTHER_NAMES: Record<string, string> = { table: "Table", image: "Image", file: "File", video: "Video", audio: "Audio", divider: "Divider", databaseView: "Database" };
 function describeTargets(editor: Editor, ids: readonly string[], offers: Pick<CommandContext, "canComment" | "canMove">) {
   const blocks = ids.map((id) => editor.getBlock(id)).filter((block) => block !== undefined);
   const turns = new Set(blocks.map((block) => currentTurn(block)?.id));

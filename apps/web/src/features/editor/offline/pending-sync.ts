@@ -2,7 +2,9 @@ import { DOC_SCHEMA_VERSION, parseCollabStateless, type UserId } from "@tn/core/
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { DocRow, getUserDb, isUserWiped, registerUserResource } from "../../../common/offline/db.ts";
+import { docName, docNameVersion } from "../../../common/offline/keys.ts";
 import { setDocPending } from "../../../common/offline/pending.ts";
+import { adoptOlderState } from "./persistence.ts";
 
 export interface SyncPendingProvider {
   synced: boolean;
@@ -111,8 +113,11 @@ async function syncSingleDoc(
 ): Promise<boolean> {
   // A wipe ran since the list was read: opening the doc database now would recreate it.
   if (isUserWiped(input.userId)) return false;
+  // Left by a newer tab, which sends it itself.
+  if (docNameVersion(entry.row.docName) > DOC_SCHEMA_VERSION) return false;
   const doc = new Y.Doc();
-  const persistence = new IndexeddbPersistence(entry.row.docName, doc);
+  const name = docName(input.userId, entry.pageId);
+  const persistence = new IndexeddbPersistence(name, doc);
   let provider: SyncPendingProvider | null = null;
   let released = false;
   let cancelWait: () => void = () => {};
@@ -130,6 +135,8 @@ async function syncSingleDoc(
   try {
     await persistence.whenSynced;
     if (released) return false;
+    await adoptOlderState(persistence, entry.row.docName);
+    if (released) return false;
     provider = input.providerFactory({
       pageId: entry.pageId,
       userId: input.userId,
@@ -141,7 +148,7 @@ async function syncSingleDoc(
     });
     if (result === "failed" || released) return false;
     const db = await getUserDb(input.userId);
-    await db.put("docs", { ...entry.row, pending: false, updatedAt: now() }, entry.pageId);
+    await db.put("docs", { ...entry.row, docName: name, pending: false, updatedAt: now() }, entry.pageId);
     setDocPending(input.userId, entry.pageId, false);
     return result === "flushed";
   } finally {

@@ -5,6 +5,7 @@ import docBlockV1 from "./__fixtures__/doc-block/v1.json" with { type: "json" };
 import docBlockV2 from "./__fixtures__/doc-block/v2.json" with { type: "json" };
 import docBlockCallout from "./__fixtures__/doc-block/v3-callout.json" with { type: "json" };
 import docBlockV5 from "./__fixtures__/doc-block/v5-date.json" with { type: "json" };
+import docBlockV6 from "./__fixtures__/doc-block/v6-media.json" with { type: "json" };
 import jobDeriveBlocksV1 from "./__fixtures__/job-derive-blocks/v1.json" with { type: "json" };
 import jobFileGcV1 from "./__fixtures__/job-file-gc/v1.json" with { type: "json" };
 import jobFileThumbnailV1 from "./__fixtures__/job-file-thumbnail/v1.json" with { type: "json" };
@@ -87,7 +88,7 @@ describe.each<[string, (raw: unknown) => unknown, Fixture[]]>([
   ["page-cover", (raw) => PageCover.parse(raw), [["v1-gallery", pageCoverGallery], ["v1-file", pageCoverFile], ["v1-link", pageCoverLink]]],
   ["rich-text", (raw) => RichText.parse(raw), [["v1", richTextV1]]],
   ["date-value", (raw) => DateValue.parse(raw), [["v1", dateValueV1]]],
-  ["doc-block", (raw) => DocBlock.parse(raw), [["v1", docBlockV1], ["v2", docBlockV2], ["v3-callout", docBlockCallout], ["v5-date", docBlockV5]]],
+  ["doc-block", (raw) => DocBlock.parse(raw), [["v1", docBlockV1], ["v2", docBlockV2], ["v3-callout", docBlockCallout], ["v5-date", docBlockV5], ["v6-media", docBlockV6]]],
   ["collab-stateless", known(parseCollabStateless), [["v1", collabStatelessV1]]],
   ["ws-server-message", known(parseServerMessage), [["v1", wsServerMessageV1], ["row-moved-v1", wsRowMovedV1]]],
   ["stored-event", parseStoredEvent, [["v1", storedEventV1], ["row.moved/v1", storedRowMovedV1]]],

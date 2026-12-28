@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it, vi } from "vitest";
-import { UserId } from "@tn/core/contracts";
+import { DOC_SCHEMA_VERSION, UserId } from "@tn/core/contracts";
 import { USER_DB_VERSION, USER_STORES, UserWipedError, closeUserResources, getUserDb, isUserWiped, openUserDb, registerUserResource } from "./db.ts";
 import { docName, userDbName } from "./keys.ts";
 
@@ -118,6 +118,6 @@ describe("user resource registry", () => {
 describe("keys", () => {
   it("builds versioned names", () => {
     expect(userDbName(userA)).toBe(`tn:v1:${userA}`);
-    expect(docName(userA, "p1")).toBe(`tn:v1:${userA}:p1`);
+    expect(docName(userA, "p1")).toBe(`tn:v1:${userA}:p1:s${DOC_SCHEMA_VERSION}`);
   });
 });

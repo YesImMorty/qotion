@@ -2,6 +2,7 @@ import {
   ApiError as ApiErrorBody,
   CreateFileResponse,
   FileResponse,
+  FileTooLargeDetails,
   parseFileStatus,
   type UserId,
   type WorkspaceId,
@@ -15,8 +16,8 @@ const POLL_INTERVAL_MS = 500;
 const POLL_LIMIT_MS = 30_000;
 export const OFFLINE_MESSAGE = "You're offline — uploading needs a connection";
 
-/** An offline upload failure whose reason is already in a toast; callers must not add another. */
-export class UploadOfflineError extends Error {}
+/** An upload failure whose reason is already in a toast; callers must not add another. */
+export class UploadReportedError extends Error {}
 
 export interface UploadFileInput {
   workspaceId: WorkspaceId;
@@ -49,11 +50,30 @@ const isNavigatorOffline = (): boolean => typeof navigator !== "undefined" && na
 const isDisconnected = (): boolean => isNavigatorOffline() || !isServerReachable();
 
 /** BlockNote replaces the thrown reason with its own "Upload failed", so the toast is what says why. */
-function offlineFailure(): UploadOfflineError {
+function offlineFailure(): UploadReportedError {
   // Several files from one paste or drop fail together: one toast says it for all of them.
   const shown = toastStore.getState().some((toast) => toast.message === OFFLINE_MESSAGE);
   if (!shown) toastStore.show({ message: OFFLINE_MESSAGE });
-  return new UploadOfflineError(OFFLINE_MESSAGE);
+  return new UploadReportedError(OFFLINE_MESSAGE);
+}
+
+/** The limit in words, when the server refused the file for its size and said the limit. */
+function tooLargeMessage(error: unknown, name: string): string | null {
+  if (!(error instanceof ApiError) || error.code !== "FILE_TOO_LARGE") return null;
+  const limit = FileTooLargeDetails.safeParse(error.details);
+  if (!limit.success) return null;
+  const megabytes = limit.data.maxBytes / 1024 / 1024;
+  const size = megabytes < 1 ? `${Math.floor(megabytes * 1024)} KB` : `${Math.floor(megabytes)} MB`;
+  return `${name} is too large: files can be up to ${size}`;
+}
+
+/** What `uploadFile` throws for a failed send; a reason worth a toast is shown here. */
+function sendFailure(error: unknown, file: File): unknown {
+  if (isConnectionError(error)) return offlineFailure();
+  const tooLarge = tooLargeMessage(error, file.name);
+  if (tooLarge === null) return error;
+  toastStore.show({ message: tooLarge });
+  return new UploadReportedError(tooLarge, { cause: error });
 }
 
 function isConnectionError(error: unknown): boolean {
@@ -120,7 +140,7 @@ export async function uploadFile(input: UploadFileInput, deps: UploadDeps = {}):
 
   if (isDisconnected()) throw offlineFailure();
   const sent = await sendFile(input, base, doFetch).catch((error: unknown) => {
-    throw isConnectionError(error) ? offlineFailure() : error;
+    throw sendFailure(error, input.file);
   });
   const { filePath } = sent;
   let current = sent.completed;

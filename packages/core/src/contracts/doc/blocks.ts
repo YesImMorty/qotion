@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Uuid } from "../ids.ts";
 import { InlineContent, InlineText } from "./inline.ts";
-import { isAllowedMediaUrl } from "./links.ts";
+import { isAllowedMediaUrl, isUploadedFileUrl } from "./links.ts";
 
 const BlockId = z.string().min(1).max(64);
 const TextColors = { textColor: z.string().max(32).optional(), backgroundColor: z.string().max(32).optional() };
@@ -9,6 +9,10 @@ const TextProps = z.object({ ...TextColors, textAlignment: z.enum(["left", "cent
 const MediaUrl = z
   .string()
   .refine((url) => url === "" || isAllowedMediaUrl(url), { message: "Media URL must be /api/v1/files/<id> or https" });
+const UploadedUrl = z
+  .string()
+  .refine((url) => url === "" || isUploadedFileUrl(url), { message: "Video and audio URL must be /api/v1/files/<id>" });
+const PlayerProps = z.object({ url: UploadedUrl, name: z.string().max(255), caption: z.string().max(2_000).optional() });
 
 const text = <T extends string>(type: T) => z.object({ id: BlockId, type: z.literal(type), props: TextProps.optional(), content: InlineContent });
 
@@ -59,6 +63,12 @@ const BlockBody = z.discriminatedUnion("type", [
     props: z.object({ url: MediaUrl, caption: z.string().max(2_000), previewWidth: z.number().int().positive().optional() }),
   }),
   z.object({ id: BlockId, type: z.literal("file"), props: z.object({ url: MediaUrl, name: z.string().max(255) }) }),
+  z.object({
+    id: BlockId,
+    type: z.literal("video"),
+    props: PlayerProps.extend({ previewWidth: z.number().positive().optional() }),
+  }),
+  z.object({ id: BlockId, type: z.literal("audio"), props: PlayerProps }),
   z.object({
     id: BlockId,
     type: z.literal("databaseView"),

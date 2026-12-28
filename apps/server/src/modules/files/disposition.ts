@@ -1,7 +1,4 @@
-import { RASTER_MIMES } from "./sniff.ts";
-
-/** Types a browser may render inline; everything else is `attachment`. */
-const INLINE_MIMES: ReadonlySet<string> = RASTER_MIMES;
+import { isRaster, playableMime } from "./sniff.ts";
 
 const UNSAFE_IN_QUOTED = /[^ -~]|["\\%]/g;
 
@@ -20,14 +17,15 @@ function contentDisposition(kind: "inline" | "attachment", name: string): string
 }
 
 /**
- * Headers for serving a stored file. Inline only when the *sniffed* type is a raster image; the declared
- * type is never trusted. The CSP sandbox and CORP keep a served file inert even if opened directly.
+ * Headers for serving a stored file. Only a *sniffed* raster image, video or audio is sent with its own type; the
+ * declared type is never trusted. Just images are `inline`: a player ignores the disposition, and a video opened
+ * directly is a download, as the sandbox would leave an empty player. The CSP sandbox and CORP keep a served file inert.
  */
 export function servingHeaders(file: { name: string; sniffedMime: string | null }): Record<string, string> {
-  const inline = file.sniffedMime !== null && INLINE_MIMES.has(file.sniffedMime);
+  const raster = isRaster(file.sniffedMime) ? file.sniffedMime : null;
   return {
-    "Content-Type": inline && file.sniffedMime !== null ? file.sniffedMime : "application/octet-stream",
-    "Content-Disposition": contentDisposition(inline ? "inline" : "attachment", file.name),
+    "Content-Type": raster ?? playableMime(file.sniffedMime) ?? "application/octet-stream",
+    "Content-Disposition": contentDisposition(raster === null ? "attachment" : "inline", file.name),
     "Content-Security-Policy": "sandbox; default-src 'none'",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",

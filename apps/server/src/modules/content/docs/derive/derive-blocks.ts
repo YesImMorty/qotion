@@ -157,6 +157,8 @@ async function mentionNamesOf(tx: WriteTx, workspaceId: WorkspaceId, docBlocks: 
 const urlOf = (props: unknown): string | undefined =>
   typeof props === "object" && props !== null && "url" in props && typeof props.url === "string" ? props.url : undefined;
 
+const FILE_BLOCKS: ReadonlySet<string> = new Set(["image", "file", "video", "audio"]);
+
 type FileHolder = { type: string; props?: unknown; children: readonly FileHolder[] };
 
 export function extractFileIds(docBlocks: readonly FileHolder[]): FileId[] {
@@ -165,7 +167,7 @@ export function extractFileIds(docBlocks: readonly FileHolder[]): FileId[] {
   while (stack.length > 0) {
     const block = stack.pop();
     if (block === undefined) break;
-    if (block.type === "image" || block.type === "file") {
+    if (FILE_BLOCKS.has(block.type)) {
       const id = fileIdFromUrl(urlOf(block.props) ?? "");
       if (id !== null) ids.add(id);
     }
@@ -256,8 +258,8 @@ export function createDeriveBlocksHandler(deps: DeriveBlocksDeps): DeriveBlocksH
       const preview = buildRowPreview(validBlocks, mention);
       await tx.orm.update(pageDocs).set({ bodyText, preview }).where(thisDoc);
 
-      // The cover's file counts as a page reference too, or file GC would delete it.
-      const fileIds = await refIds(tx, payload, [...extractFileIds(validBlocks), ...(propertyFiles ?? [])]);
+      // The cover's file counts as a page reference too, or file GC would delete it; so does one in a dropped block.
+      const fileIds = await refIds(tx, payload, [...extractFileIds(rawBlocks), ...(propertyFiles ?? [])]);
       await deps.files.setPageRefs(tx, { workspaceId, pageId, fileIds });
       await deps.hooks?.emitBodyDerived(tx, {
         workspaceId,

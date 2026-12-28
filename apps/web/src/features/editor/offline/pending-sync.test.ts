@@ -1,8 +1,10 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserId, WorkspaceId } from "@tn/core/contracts";
+import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { DocRow, activateUser, closeUserResources, openUserDb } from "../../../common/offline/db.ts";
+import { docName } from "../../../common/offline/keys.ts";
 import { getPending } from "../../../common/offline/pending.ts";
 import { wipeUser } from "../../../common/offline/wipe.ts";
 import { attachOfflinePersistence } from "./persistence.ts";
@@ -213,5 +215,35 @@ describe("syncPendingDocs failure handling", () => {
     expect((provider as FakeProvider | null)?.destroyed).toBe(true);
     const names = (await indexedDB.databases()).map((d) => d.name ?? "");
     expect(names.filter((n) => n.startsWith(`tn:v1:${userId}`))).toEqual([]);
+  });
+});
+
+describe("syncPendingDocs after an update of the app", () => {
+  it("sends the edits an older editor left and moves them to the current database", async () => {
+    const pageId = "01950000-0000-7000-8000-0000000000q5";
+    const oldName = `tn:v1:${userId}:${pageId}`;
+    const before = new Y.Doc();
+    const old = new IndexeddbPersistence(oldName, before);
+    await old.whenSynced;
+    before.getText("body").insert(0, "typed offline");
+    await old.destroy();
+    const db = await openUserDb(userId);
+    await db.put("docs", { v: 1, docName: oldName, workspaceId, pending: true, updatedAt: fixedNow() }, pageId);
+
+    let sent = "";
+    await syncPendingDocs({
+      userId,
+      now: fixedNow,
+      providerFactory: ({ document }) => {
+        sent = document.getText("body").toString();
+        const provider = new FakeProvider();
+        provider.synced = true;
+        provider.unsyncedChanges = 0;
+        return provider;
+      },
+    });
+
+    expect(sent).toBe("typed offline");
+    expect(DocRow.parse(await db.get("docs", pageId))).toMatchObject({ docName: docName(userId, pageId), pending: false });
   });
 });

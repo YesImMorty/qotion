@@ -4,6 +4,8 @@ import { closeTestDb } from "../../../../../test/harness/db.ts";
 import { createMcpTestEnv } from "../../../../../test/harness/mcp.ts";
 import { newId } from "../../../../ids.ts";
 import { blocksToMarkdown, markdownToBlocks } from "./convert.ts";
+import { sanitizeAgentMarkdown } from "../../../../mcp/refs.ts";
+import { encodeAttr } from "./media-attr.ts";
 import { fileToken, resolveNotionTokens } from "./notion-tokens.ts";
 
 afterAll(async () => {
@@ -47,6 +49,29 @@ describe("media: image captions and file blocks", () => {
       expect(markdown.trim()).toBe(tag);
       const roundTrip = await markdownToBlocks(markdown);
       expect(roundTrip[0]).toMatchObject({ type: "file", props: { url, name: "report.pdf" } });
+    } finally {
+      await t.close();
+    }
+  });
+
+  it.each(["video", "audio"] as const)("round trips a %s block with its name and caption", async (type) => {
+    const url = fileUrl();
+    const caption = 'Take 2 & "final" <cut> ![x](y)\nsecond line `code`';
+    const t = await createMcpTestEnv();
+    try {
+      const ctx = await t.env.ctxFor(t.workspace.id);
+      const { id } = await t.env.services.createPage(ctx, { parent: { type: "team", teamId: t.teamId }, title: "Media" });
+      await t.env.services.writeMarkdown(ctx, id, `Before\n\n<${type} source="${url}">clip_one.bin</${type}>\n\nAfter`, { mode: "replace" });
+      const plain = await t.env.services.pageMarkdown(ctx, id);
+      expect(plain).toContain(`<${type} source="${url}">clip_one.bin</${type}>`);
+
+      const withCaption = plain.replace(`source="${url}"`, `source="${url}" caption="${encodeAttr(caption)}"`);
+      // As an agent sends it: through the MCP cleaning, then a write.
+      await t.env.services.writeMarkdown(ctx, id, sanitizeAgentMarkdown(withCaption, "http://localhost"), { mode: "replace" });
+      const exported = await t.env.services.pageMarkdown(ctx, id);
+      const blocks = await markdownToBlocks(exported);
+      expect(blocks.map((block) => block.type)).toEqual(["paragraph", type, "paragraph"]);
+      expect(blocks[1]).toMatchObject({ type, props: { url, name: "clip_one.bin", caption } });
     } finally {
       await t.close();
     }

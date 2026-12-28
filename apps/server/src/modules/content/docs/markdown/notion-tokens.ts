@@ -13,36 +13,49 @@ const FILE_MARK = "\uE002";
 const FILE_SPLIT = /\uE002([A-Za-z0-9_-]*)\uE002/;
 const OWN_FILE_URL = /^\/api\/v1\/files\/[0-9a-f-]{36}$/i;
 
-/** A file stored here: the paragraph holding only this token becomes a `file` block with `name`. */
-export const fileToken = (name: string, url: string): string =>
-  `${FILE_MARK}${Buffer.from(JSON.stringify({ url, name }), "utf8").toString("base64url")}${FILE_MARK}`;
+/** What tells a video or audio block from a plain file block. */
+export type Player = { type: "video" | "audio"; caption: string };
+type FileData = { url: string; name: string; player: Player | null };
 
-function decodeFilePayload(encoded: string): { url: string; name: string } | null {
+/** A file stored here: the paragraph holding only this token becomes a `file` (or `player`) block with `name`. */
+export const fileToken = (name: string, url: string, player?: Player): string =>
+  `${FILE_MARK}${Buffer.from(JSON.stringify({ url, name, ...player }), "utf8").toString("base64url")}${FILE_MARK}`;
+
+function playerOf(raw: Record<string, unknown>): Player | null {
+  const { type, caption } = raw;
+  return (type === "video" || type === "audio") && typeof caption === "string" ? { type, caption } : null;
+}
+
+function decodeFilePayload(encoded: string): FileData | null {
   try {
     const raw: unknown = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
     if (!isRecord(raw)) return null;
     const url = raw["url"];
     const name = raw["name"];
     if (typeof url !== "string" || !OWN_FILE_URL.test(url) || typeof name !== "string") return null;
-    return { url, name };
+    return { url, name, player: playerOf(raw) };
   } catch {
     return null;
   }
 }
 
-function fileTokenData(text: string): { url: string; name: string } | null {
+function fileTokenData(text: string): FileData | null {
   const m = FILE_SPLIT.exec(text);
   if (m === null || m[0] !== text) return null;
   return decodeFilePayload(m[1] ?? "");
 }
 
-/** A paragraph whose only content is a file token becomes the `file` block it stands for. */
+/** A paragraph whose only content is a file token becomes the file, video or audio block it stands for. */
 function fileBlockOf(block: Record<string, unknown>): Record<string, unknown> | null {
   if (block.type !== "paragraph" || !Array.isArray(block.content) || block.content.length !== 1) return null;
   const item = block.content[0];
   if (!isRecord(item) || item.type !== "text" || typeof item.text !== "string") return null;
   const data = fileTokenData(item.text);
-  return data === null ? null : { ...block, type: "file", props: { url: data.url, name: data.name } };
+  if (data === null) return null;
+  const { url, name, player } = data;
+  return player === null
+    ? { ...block, type: "file", props: { url, name } }
+    : { ...block, type: player.type, props: { url, name, caption: player.caption } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

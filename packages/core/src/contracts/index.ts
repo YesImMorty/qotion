@@ -20,13 +20,13 @@ export { CreatePageInput, DeletePageResponse, DuplicatePageInput, DuplicatePageR
 export { DeleteFavoriteResponse, FavoriteItem, FavoriteList, FavoriteResponse, ReorderFavoriteInput } from "./api/v1/favorites.ts";
 export { TrashItem, TrashList } from "./api/v1/trash.ts";
 export { SearchHit, SearchResponse } from "./api/v1/search.ts";
-export { CreateFileInput, CreateFileResponse, FILE_STATUSES, FileMeta, FileResponse, FileStatus, UploadInstruction, parseFileStatus } from "./api/v1/files.ts";
+export { CreateFileInput, CreateFileResponse, FILE_STATUSES, FileMeta, FileResponse, FileStatus, FileTooLargeDetails, UploadInstruction, parseFileStatus } from "./api/v1/files.ts";
 export { FileIdParam, PageIdParam, SEARCH_Q_MAX, SearchQuery, TRASH_PAGE_LIMIT, TrashQuery, UploadTokenQuery, WorkspaceFileParams, WorkspacePageParams } from "./api/v1/params.ts";
 
-export { BLOCK_TYPES, type BlockType, DOC_FRAGMENT, DOC_SCHEMA_VERSION } from "./doc/schema.ts";
+export { BLOCK_TYPES, type BlockType, DOC_FRAGMENT, DOC_NODE_SINCE, DOC_SCHEMA_VERSION } from "./doc/schema.ts";
 export { DocBlock } from "./doc/blocks.ts";
 export { InlineContent, InlineDateMention, InlineLink, InlineMention, InlineStyles, InlineText } from "./doc/inline.ts";
-export { isAllowedHref, isAllowedMediaUrl } from "./doc/links.ts";
+export { isAllowedHref, isAllowedMediaUrl, isUploadedFileUrl } from "./doc/links.ts";
 export { type BlockTree, DOC_LIMITS, type DocLimitResult, checkDocLimits } from "./doc/limits.ts";
 
 export { CollabAwarenessUser, CollabConnectQuery, CollabReadOnlyReason, CollabStatelessMessage, type CollabStatelessRead, parseCollabStateless } from "./collab/v1.ts";

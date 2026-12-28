@@ -30,8 +30,11 @@ export function isAllowedHref(value: string): boolean {
 
 /** True for an uploaded file path (`/api/v1/files/<FileId>`) or an https URL. */
 export function isAllowedMediaUrl(value: string): boolean {
-  if (!isPlain(value)) return false;
-  if (HTTPS_URL.test(value)) return true;
+  return (isPlain(value) && HTTPS_URL.test(value)) || isUploadedFileUrl(value);
+}
+
+/** True for an uploaded file path (`/api/v1/files/<FileId>`) only: video and audio never load from another host. */
+export function isUploadedFileUrl(value: string): boolean {
   const id = FILE_PATH.exec(value)?.[1];
   return id !== undefined && FileId.safeParse(id).success;
 }

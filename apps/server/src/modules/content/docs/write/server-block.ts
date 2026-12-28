@@ -8,6 +8,8 @@ export function toServerBlock(block: DocBlock): ServerPartialBlock {
   if (block.type === "table") return { id: block.id, type: "table", content: block.content, children };
   if (block.type === "image") return { id: block.id, type: "image", props: block.props, children };
   if (block.type === "file") return { id: block.id, type: "file", props: block.props, children };
+  if (block.type === "video") return { id: block.id, type: "video", props: block.props, children };
+  if (block.type === "audio") return { id: block.id, type: "audio", props: block.props, children };
   if (block.type === "databaseView") return { id: block.id, type: "databaseView", props: block.props, children };
   if (block.type === "codeBlock") {
     return { id: block.id, type: "codeBlock", props: block.props, content: block.content.map((t) => t.text), children };

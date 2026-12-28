@@ -132,21 +132,21 @@ afterAll(async () => {
 });
 
 describe("moveBlocks", () => {
-  it("hands a moved image or file over to the target page, but not one the source still shows", async () => {
+  it("hands the files of moved media over to the target page, but not one the source still shows", async () => {
     const db = getTestDb();
-    const [photo, doc, twice] = [newId(), newId(), newId()];
-    const media = (id: string, type: "image" | "file", fileId: string): ServerPartialBlock => ({ id, type, props: { url: `/api/v1/files/${fileId}` } });
-    const from = await page([media("p", "image", photo), media("d", "file", doc), media("t1", "image", twice), media("t2", "image", twice)]);
+    const [photo, doc, twice, clip] = [newId(), newId(), newId(), newId()];
+    const media = (id: string, type: "image" | "file" | "video", fileId: string): ServerPartialBlock => ({ id, type, props: { url: `/api/v1/files/${fileId}` } });
+    const from = await page([media("p", "image", photo), media("d", "file", doc), media("v", "video", clip), media("t1", "image", twice), media("t2", "image", twice)]);
     const to = await page([]);
-    for (const id of [photo, doc, twice]) {
+    for (const id of [photo, doc, twice, clip]) {
       await db.pool.query(
         "INSERT INTO files (id, workspace_id, page_id, name, mime, size, upload_key, status, uploaded_by) VALUES ($1,$2,$3,'a.png','image/png',1,'k','ready',$4)",
         [id, world.workspaceId, from, world.owner.id],
       );
     }
     const originOf = async (id: string) => (await db.pool.query("SELECT page_id FROM files WHERE id = $1", [id])).rows[0]?.page_id;
-    await service.moveBlocks(asOwner(), { pageId: from, targetPageId: to, blockIds: ["p", "d", "t1"] });
-    expect([await originOf(photo), await originOf(doc), await originOf(twice)]).toEqual([to, to, from]);
+    await service.moveBlocks(asOwner(), { pageId: from, targetPageId: to, blockIds: ["p", "d", "t1", "v"] });
+    expect([await originOf(photo), await originOf(doc), await originOf(clip), await originOf(twice)]).toEqual([to, to, to, from]);
     await service.moveBlocks(asOwner(), { pageId: to, targetPageId: from, blockIds: ["p"] });
     expect(await originOf(photo)).toBe(from);
   });

@@ -1,7 +1,7 @@
 // Optimistic page settings (full width, small text, cover) and the queue that icon and settings writes share.
 import type { PageCover, PageId, PageSummary, PatchPageInput } from "@tn/core/contracts";
 import { toastStore } from "../../common/ui/index.ts";
-import { UploadOfflineError } from "../editor/index.ts";
+import { UploadReportedError } from "../editor/index.ts";
 import { actionFailureText } from "./actions.ts";
 import type { PageCoverUploadRequest } from "./api.ts";
 import { setState, type Internals } from "./titleState.ts";
@@ -144,7 +144,7 @@ export async function runUploadCover(internals: Internals, req: PageCoverUploadR
     return (await internals.api.uploadCover?.(req)) ?? null;
   } catch (err) {
     // The offline failure has already said why.
-    if (!(err instanceof UploadOfflineError)) toastStore.show({ message: actionFailureText("Couldn't upload the image", err) });
+    if (!(err instanceof UploadReportedError)) toastStore.show({ message: actionFailureText("Couldn't upload the image", err) });
     return null;
   }
 }

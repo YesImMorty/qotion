@@ -19,9 +19,10 @@ export interface BinaryDoc {
 
 /**
  * 204 and 302 have no body, so no schema or example (302 documents a `Location` header); 200/201 carry both.
- * `binary` = a 200 that streams bytes; `redirectStatus: 302` adds the redirect some storage backends answer instead.
+ * `binary` = a 200 that streams bytes; `redirectStatus: 302` adds the redirect some storage backends answer instead;
+ * `ranges` adds the 206 and 416 of a byte range request.
  */
 export type RouteResponse<R extends z.ZodType> =
   | { status: 204 | 302; description: string }
   | { status: 200 | 201; schema: R; description: string; example: z.input<R> }
-  | { status: 200; binary: BinaryDoc; redirectStatus?: 302 };
+  | { status: 200; binary: BinaryDoc; redirectStatus?: 302; ranges?: true };

@@ -2,6 +2,7 @@ import type { Hocuspocus } from "@hocuspocus/server";
 import type { WebSocket } from "ws";
 import { closeSocket } from "./enforce.ts";
 import { CLOSE_RATE_LIMITED, CLOSE_TOO_BIG, MAX_PAYLOAD_BYTES, createInboundBudget } from "./limits.ts";
+import { socketForEditor } from "./outdated-editor.ts";
 import type { Registry } from "./registry.ts";
 import type { SocketSession } from "./routes.ts";
 import type { CollabContext, SocketInfo } from "./types.ts";
@@ -25,7 +26,7 @@ export function createAcceptor({ hocuspocus, registry, maxSocketsPerUser }: Acce
       return null;
     }
     const context: CollabContext = { kind: "socket", ...up, info };
-    const client = hocuspocus.handleConnection(socket, request, context);
+    const client = hocuspocus.handleConnection(socketForEditor(socket, up.editorSchemaVersion), request, context);
     // Wall-clock windows: the business clock (`deps.now`) may be pinned and must not freeze the budget.
     const budget = createInboundBudget(() => performance.now());
     return {

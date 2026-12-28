@@ -48,14 +48,14 @@ describe("runDocMigrations", () => {
       doc: new Y.Doc(),
       registry: DOC_MIGRATIONS,
     });
-    expect(result).toEqual({ migrated: true, version: 5 });
-    expect((await storedRow(w.pageId)).schemaVersion).toBe(5);
+    expect(result).toEqual({ migrated: true, version: 6 });
+    expect((await storedRow(w.pageId)).schemaVersion).toBe(6);
     expect(
       await runDocMigrations(deps(), { workspaceId: w.workspaceId, pageId: w.pageId, doc: new Y.Doc(), registry: DOC_MIGRATIONS }),
-    ).toEqual({ migrated: false, version: 5 });
+    ).toEqual({ migrated: false, version: 6 });
   });
 
-  it("stamps a v3 doc as v4 without editing it", async () => {
+  it("stamps a v3 doc as current without editing it", async () => {
     const w = await seedWorld();
     const before = blocksToYDoc([{ id: "a", type: "paragraph", content: "kept" }]);
     await getTestDb()
@@ -66,8 +66,8 @@ describe("runDocMigrations", () => {
 
     const result = await runDocMigrations(deps(), { workspaceId: w.workspaceId, pageId: w.pageId, doc, registry: DOC_MIGRATIONS });
 
-    expect(result).toEqual({ migrated: true, version: 5 });
-    expect((await storedRow(w.pageId)).schemaVersion).toBe(5);
+    expect(result).toEqual({ migrated: true, version: 6 });
+    expect((await storedRow(w.pageId)).schemaVersion).toBe(6);
     expect(yDocToBlocks(doc)).toEqual(yDocToBlocks(before));
   });
 
@@ -109,14 +109,14 @@ describe("runDocMigrations", () => {
     };
 
     const first = await load();
-    expect(first.result).toEqual({ migrated: true, version: 5 });
+    expect(first.result).toEqual({ migrated: true, version: 6 });
     expect(first.doc.getXmlFragment(DOC_FRAGMENT).length).toBe(1);
     const blocks = yDocToBlocks(first.doc);
     expect(blocks.map((block) => block.id).sort()).toEqual(["a", "b"]);
     expect(JSON.stringify(blocks)).toContain("typed by B");
 
     const second = await load();
-    expect(second.result).toEqual({ migrated: false, version: 5 });
+    expect(second.result).toEqual({ migrated: false, version: 6 });
     expect(yDocToBlocks(second.doc)).toEqual(blocks);
   });
 

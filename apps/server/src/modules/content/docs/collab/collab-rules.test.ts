@@ -3,14 +3,16 @@ import { eq } from "drizzle-orm";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PageId } from "@tn/core/contracts";
+import { DOC_FRAGMENT, DOC_SCHEMA_VERSION, PageId } from "@tn/core/contracts";
 import { FIXED_NOW } from "../../../../../test/harness/clock.ts";
 import { seedPage } from "../../../../../test/harness/content.ts";
 import { closeTestDb, getTestDb } from "../../../../../test/harness/db.ts";
 import { seedUser } from "../../../identity/test-helpers.ts";
 import { seedTeam } from "../../../workspaces/test-helpers.ts";
 import { pages } from "../../pages/tables.ts";
+import { blocksToYDoc } from "../blocks/convert.ts";
 import { pageDocs } from "../tables.ts";
+import { cloneXmlNodes } from "../write/writer.ts";
 import { collabUrl, connectClient, seedWorld, startHarness, type Harness } from "./test-helpers.ts";
 
 let h: Harness;
@@ -47,6 +49,46 @@ describe("read-only rules", () => {
     await h.barrier(c);
     expect(h.collab.hocuspocus.documents.get(w.pageId)?.getMap("m").has("k")).toBe(false);
     expect((await storedDoc(w.pageId)).getMap("m").has("k")).toBe(false);
+  });
+
+  it("an outdated editor is not sent page content with a block it does not know, on load or live", async () => {
+    const plain = await seedWorld();
+    const withVideo = await seedWorld();
+    const video = { id: "v", type: "video", props: { url: `/api/v1/files/${randomUUID()}`, name: "a.mp4" } } as const;
+    const text = { id: "t", type: "paragraph", content: "kept" } as const;
+    const store = (pageId: PageId, doc: Y.Doc) =>
+      db().orm.update(pageDocs).set({ ydoc: Buffer.from(Y.encodeStateAsUpdate(doc)) }).where(eq(pageDocs.pageId, pageId));
+    await store(plain.pageId, blocksToYDoc([text]));
+    await store(withVideo.pageId, blocksToYDoc([text, video]));
+    const open = (w: typeof plain, editorSchemaVersion: number) =>
+      connectClient(h, { cookie: h.signIn(w.owner), user: w.owner, pageId: w.pageId, editorSchemaVersion });
+    const xml = (c: { doc: Y.Doc }) => c.doc.getXmlFragment(DOC_FRAGMENT).toString();
+    const notice = { type: "read-only", reason: "editor-outdated" };
+
+    const onVideo = open(withVideo, DOC_SCHEMA_VERSION - 1);
+    expect(await onVideo.nextStateless()).toEqual(notice);
+    await h.barrier(onVideo);
+    expect(xml(onVideo)).toBe("");
+
+    const old = open(plain, DOC_SCHEMA_VERSION - 1);
+    const current = open(plain, DOC_SCHEMA_VERSION);
+    await Promise.all([old.synced, current.synced]);
+    expect(await old.nextStateless()).toEqual(notice);
+    expect(xml(old)).toContain("kept");
+    const added = new Y.Doc();
+    Y.applyUpdate(added, Y.encodeStateAsUpdate(blocksToYDoc([video])));
+    const group = current.doc.getXmlFragment(DOC_FRAGMENT).get(0);
+    const block = added.getXmlFragment(DOC_FRAGMENT).get(0);
+    if (!(group instanceof Y.XmlElement) || !(block instanceof Y.XmlElement)) throw new Error("no block group");
+    group.push(cloneXmlNodes(block.toArray()));
+    await h.barrier(current);
+    await h.barrier(old);
+    expect(xml(current)).toContain("<video");
+    expect(xml(old)).toContain("kept");
+    expect(xml(old)).not.toContain("<video");
+    const saved = h.nextStore();
+    h.collab.hocuspocus.flushPendingStores();
+    await saved;
   });
 
   it("an editor older than the stored schema version is read-only", async () => {

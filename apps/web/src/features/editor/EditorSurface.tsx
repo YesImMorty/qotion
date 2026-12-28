@@ -1,7 +1,7 @@
 import { isAllowedHref, type CollabAwarenessUser } from "@tn/core/contracts";
 import { DOC_FRAGMENT } from "@tn/core/contracts";
 import { CollaborationExtension } from "@blocknote/core/yjs";
-import { useCreateBlockNote } from "@blocknote/react";
+import { FilePanelController, useCreateBlockNote } from "@blocknote/react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { createTheme, MantineProvider, Popover } from "@mantine/core";
 import { useEffect, useRef } from "react";
@@ -12,6 +12,7 @@ import "@blocknote/core/fonts/inter.css";
 import "@blocknote/mantine/style.css";
 import "./Editor.css";
 import { pasteCallout } from "./blocks/callout/pasteCallout.ts";
+import { UploadPanel } from "./blocks/media/UploadPanel.tsx";
 import { pasteText } from "./pasteText.ts";
 import { tableEnter } from "./tableEnter.ts";
 import { commentRanges } from "./comments/rangeDecorations.ts";
@@ -140,10 +141,11 @@ export function EditorSurface({ doc, awareness, user, editable, uploadFile, chil
 
   return (
     <div ref={rootRef} className="page-body">
-      {/* Default menus off: the page supplies its own side menu, slash menu and selection toolbar. */}
+      {/* Default menus off: the page supplies its own side menu, slash menu, selection toolbar and file panel. */}
       {/* BlockNoteView skips its own provider under this one, so these props repeat what it would set. */}
       <MantineProvider theme={EDITOR_THEME} withCssVariables={false} getRootElement={() => undefined}>
-        <BlockNoteView editor={editor} theme={mode} editable={editable} sideMenu={false} slashMenu={false} formattingToolbar={false}>
+        <BlockNoteView editor={editor} theme={mode} editable={editable} sideMenu={false} slashMenu={false} formattingToolbar={false} filePanel={false}>
+          <FilePanelController filePanel={UploadPanel} />
           {children}
         </BlockNoteView>
       </MantineProvider>

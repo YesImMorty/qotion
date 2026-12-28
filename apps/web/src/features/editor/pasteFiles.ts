@@ -5,12 +5,27 @@ import type { BlockNoteEditor, PartialBlock } from "@blocknote/core";
 import { Plugin } from "prosemirror-state";
 import { isOfflineError } from "../../common/offline/errors.ts";
 import { toastStore } from "../../common/ui/toast.ts";
-import { OFFLINE_MESSAGE, UploadOfflineError } from "../../common/files/upload.ts";
+import { OFFLINE_MESSAGE, UploadReportedError } from "../../common/files/upload.ts";
 
 /** Clipboard types BlockNote prefers over files; with any of them present the paste is not a file paste. */
 const TEXT_TYPES = ["vscode-editor-data", "blocknote/html", "text/markdown", "text/html", "text/plain"];
 
-const INLINE_IMAGES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"];
+// Only what the server serves inline can be shown: an SVG or an AVI comes back as an attachment. Browsers disagree on
+// the names of some audio types.
+const INLINE_TYPES = {
+  image: ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"],
+  video: ["video/mp4", "video/x-m4v", "video/quicktime", "video/webm", "video/ogg"],
+  audio: [
+    ...["audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/ogg", "audio/webm"],
+    ...["audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/flac", "audio/x-flac"],
+  ],
+};
+
+function blockTypeFor(file: File): "image" | "video" | "audio" | "file" {
+  if (INLINE_TYPES.image.includes(file.type)) return "image";
+  if (INLINE_TYPES.video.includes(file.type)) return "video";
+  return INLINE_TYPES.audio.includes(file.type) ? "audio" : "file";
+}
 
 export interface DropTarget {
   blockId: string;
@@ -35,9 +50,7 @@ function moveCaretAfter(editor: BlockNoteEditor, id: string): void {
 function placeBlock(editor: BlockNoteEditor, file: File, target: DropTarget): string | null {
   const at = editor.getBlock(target.blockId);
   if (at === undefined) return null;
-  // Only what the server serves inline can be shown; an SVG comes back as an attachment and would be a broken image.
-  const type = INLINE_IMAGES.includes(file.type) ? "image" : "file";
-  const block: PartialBlock = { type, props: { name: file.name } };
+  const block: PartialBlock = { type: blockTypeFor(file), props: { name: file.name } };
   return editor.transact(() => {
     const placed = isEmptyParagraph(at) ? editor.updateBlock(at, block) : editor.insertBlocks([block], at, target.placement)[0];
     if (placed === undefined) return null;
@@ -60,7 +73,7 @@ async function fillBlock(editor: BlockNoteEditor, file: File, id: string): Promi
     result = await editor.uploadFile?.(file, id);
   } catch (error) {
     if (editor.getBlock(id) !== undefined) untracked(editor, () => editor.removeBlocks([id]));
-    if (error instanceof UploadOfflineError) return;
+    if (error instanceof UploadReportedError) return;
     // A connection dropped mid-flight rejects the PUT with a plain fetch error.
     const offline = isOfflineError(error) || navigator.onLine === false;
     toastStore.show({ message: offline ? OFFLINE_MESSAGE : `Couldn't upload ${file.name}` });

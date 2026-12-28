@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import blocks from "../__fixtures__/doc-block/v1.json" with { type: "json" };
 import callout from "../__fixtures__/doc-block/v3-callout.json" with { type: "json" };
+import media from "../__fixtures__/doc-block/v6-media.json" with { type: "json" };
 import { DocBlock } from "./blocks.ts";
-import { BLOCK_TYPES, DOC_FRAGMENT, DOC_SCHEMA_VERSION } from "./schema.ts";
+import { BLOCK_TYPES, DOC_FRAGMENT, DOC_NODE_SINCE, DOC_SCHEMA_VERSION } from "./schema.ts";
 
 const para = (content: unknown, extra: object = {}) => ({ id: "x", type: "paragraph", content, children: [], ...extra });
 
@@ -17,18 +18,27 @@ describe("DocBlock", () => {
     };
     walk(blocks);
     walk(callout);
+    walk(media);
     expect([...seen].sort()).toEqual([...BLOCK_TYPES].sort());
   });
 
   it("constants", () => {
-    expect(DOC_SCHEMA_VERSION).toBe(5);
+    expect(DOC_SCHEMA_VERSION).toBe(6);
     expect(DOC_FRAGMENT).toBe("document-store");
+  });
+
+  it("every block type added after v1 says since when", () => {
+    const first = new Set(blocks.map((block) => block.type));
+    expect(BLOCK_TYPES.filter((type) => !first.has(type) && !DOC_NODE_SINCE.has(type))).toEqual([]);
+    expect(Math.max(...DOC_NODE_SINCE.values())).toBe(DOC_SCHEMA_VERSION);
   });
 
   it.each([
     ["javascript: link", para([{ type: "link", href: "javascript:alert(1)", content: [] }])],
     ["data: image", { id: "i", type: "image", props: { url: "data:image/png;base64,AA", caption: "" }, children: [] }],
     ["http: image", { id: "i", type: "image", props: { url: "http://example.com/a.png", caption: "" }, children: [] }],
+    ["video from another site", { id: "v", type: "video", props: { url: "https://example.com/a.mp4", name: "" }, children: [] }],
+    ["audio from another site", { id: "a", type: "audio", props: { url: "https://example.com/a.mp3", name: "" }, children: [] }],
     ["heading level 4", { id: "h", type: "heading", props: { level: 4 }, content: [], children: [] }],
     ["dateMention without a real day", para([{ type: "dateMention", props: { date: "2026-02-30" } }])],
     ["pageMention without a uuid", para([{ type: "pageMention", props: { pageId: "x" } }])],

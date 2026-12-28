@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { FILE_NAME_MAX, FileItem, MAX_FILES_PER_VALUE, type FilesValue } from "@tn/core/contracts";
 import { filesOf } from "@tn/core/domain";
 import { Popover, toastStore, type useAnchor } from "../../../../common/ui/index.ts";
-import { UploadOfflineError } from "../../../../common/files/upload.ts";
+import { UploadReportedError } from "../../../../common/files/upload.ts";
 import { FilesView } from "./FilesView.tsx";
 import { itemKey } from "./files.ts";
 
@@ -45,7 +45,7 @@ export function FilesEditor({ value, anchor, onChange, onClose, onUpload }: Prop
       try {
         append(await onUpload(file));
       } catch (error) {
-        if (!(error instanceof UploadOfflineError)) toastStore.show({ message: `Couldn't upload ${file.name}` });
+        if (!(error instanceof UploadReportedError)) toastStore.show({ message: `Couldn't upload ${file.name}` });
       }
     }
     setBusy(false);

@@ -1,0 +1,13 @@
+.player-notice {
+  padding: 12px;
+  font-size: 14px;
+  color: var(--text-2);
+  background: var(--hover);
+  border-radius: 4px;
+}
+
+.player-notice a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
