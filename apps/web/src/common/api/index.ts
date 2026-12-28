@@ -3,6 +3,7 @@ export {
   createApiClient,
   type ApiClient,
   type ApiClientOptions,
+  type DownloadedFile,
   type GetOptions,
   type HttpMethod,
   type ResponseSchema,

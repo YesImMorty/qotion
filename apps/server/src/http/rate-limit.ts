@@ -35,6 +35,7 @@ export const UPLOAD_USER_LIMIT: RateLimitConfig = { bucket: "upload", max: 60, w
 export const UPLOAD_SESSION_LIMIT: RateLimitConfig = { bucket: "upload", max: 60, windowMs: 60_000, keyBy: "session" };
 export const SEARCH_LIMIT: RateLimitConfig = { bucket: "search", max: 120, windowMs: 60_000, keyBy: "user" };
 export const FILES_READ_LIMIT: RateLimitConfig = { bucket: "files-read", max: 600, windowMs: 60_000, keyBy: "session" };
+export const EXPORT_LIMIT: RateLimitConfig = { bucket: "export", max: 10, windowMs: 600_000, keyBy: "user" };
 /** The `/ws` and `/collab` upgrades. */
 export const REALTIME_LIMIT: RateLimitConfig = { bucket: "realtime", max: 30, windowMs: 60_000, keyBy: "ip" };
 

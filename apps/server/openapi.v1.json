@@ -11012,6 +11012,248 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/export": {
+      "get": {
+        "operationId": "exportWorkspace",
+        "summary": "Export a workspace as Markdown",
+        "tags": [
+          "workspaces"
+        ],
+        "description": "Streams a ZIP of every page the caller may read, one folder per teamspace; nothing from Trash. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. At most 20,000 pages, 20,000 files and 2 GiB (409 `LIMIT_EXCEEDED`).",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceIdInput"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-4]$"
+            },
+            "in": "header",
+            "name": "x-tn-account",
+            "required": false,
+            "description": "Required. Index (0-4) of the device account the request acts as"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/UserIdInput"
+            },
+            "in": "header",
+            "name": "x-tn-user",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP archive",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The ZIP archive"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, ACCOUNT_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED, ACCOUNT_NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "LIMIT_EXCEEDED, ACCOUNT_MISMATCH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/pages/{pageId}/export": {
+      "get": {
+        "operationId": "exportPage",
+        "summary": "Export a page as Markdown",
+        "tags": [
+          "pages"
+        ],
+        "description": "Streams a ZIP of a page and everything under it; nothing from Trash. Needs page.read. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. At most 20,000 pages, 20,000 files and 2 GiB (409 `LIMIT_EXCEEDED`).",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/WorkspaceIdInput"
+            },
+            "in": "path",
+            "name": "workspaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/PageIdInput"
+            },
+            "in": "path",
+            "name": "pageId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-4]$"
+            },
+            "in": "header",
+            "name": "x-tn-account",
+            "required": false,
+            "description": "Required. Index (0-4) of the device account the request acts as"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/UserIdInput"
+            },
+            "in": "header",
+            "name": "x-tn-user",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP archive",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "The ZIP archive"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, ACCOUNT_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED, ACCOUNT_NOT_SIGNED_IN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PAGE_TRASHED, LIMIT_EXCEEDED, ACCOUNT_MISMATCH",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/search": {
       "get": {
         "operationId": "searchWorkspace",

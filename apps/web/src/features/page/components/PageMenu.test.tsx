@@ -55,6 +55,18 @@ describe("PageMenu for a reader", () => {
   });
 });
 
+describe("Export as Markdown", () => {
+  it("is there for a reader, off in Trash and absent on a template", () => {
+    const view = render(<PageMenu pageId={PAGE_ID} disabled />);
+    fireEvent.click(trigger());
+    expect(item(/^Export as Markdown/).disabled).toBe(false);
+    view.rerender(<PageMenu pageId={PAGE_ID} disabled trashed />);
+    expect(item(/^Export as Markdown/).disabled).toBe(true);
+    view.rerender(<PageMenu pageId={PAGE_ID} disabled={false} template />);
+    expect(screen.queryByRole("menuitem", { name: /^Export as Markdown/ })).toBeNull();
+  });
+});
+
 describe("PageMenu on a database template", () => {
   it("offers no Duplicate, Move or Trash, which the server refuses", () => {
     render(<PageMenu pageId={PAGE_ID} disabled={false} template />);

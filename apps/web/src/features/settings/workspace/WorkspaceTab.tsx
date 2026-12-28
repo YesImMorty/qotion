@@ -12,6 +12,7 @@ import { isOfflineLoad, settingsErrorText } from "../offlineError.ts";
 import { SettingRow, SettingsBanner } from "../SettingRow.tsx";
 import { workspaceApi } from "./api.ts";
 import { DangerZone } from "./DangerZone.tsx";
+import { ExportRow } from "./ExportRow.tsx";
 import "./Workspace.css";
 
 const FORM_ERROR_ID = "workspace-settings-error";
@@ -144,6 +145,15 @@ function LoadState({ loading, error, onRetry }: { loading: boolean; error: strin
   return <div className="workspace-settings">{body}</div>;
 }
 
+function WorkspaceActions({ shared }: { shared: boolean }): ReactElement {
+  return (
+    <>
+      <ExportRow />
+      {shared && <DangerZone />}
+    </>
+  );
+}
+
 /** Settings → Workspace tab: name + icon edit for owner/admin, read-only for members. */
 export function WorkspaceTab(): ReactElement {
   const { accountIndex, userId, workspace } = useAccount();
@@ -274,7 +284,7 @@ export function WorkspaceTab(): ReactElement {
       ) : (
         renderReadOnly(summary.name, summary.icon)
       )}
-      {summary.kind === "shared" && <DangerZone />}
+      <WorkspaceActions shared={summary.kind === "shared"} />
     </div>
   );
 }

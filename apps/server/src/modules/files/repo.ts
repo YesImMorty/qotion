@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { FileId, PageId, WorkspaceId } from "@tn/core/contracts";
 import { fileRefs, files } from "./tables.ts";
@@ -58,6 +58,23 @@ export async function liveFileIds(orm: Orm, workspaceId: WorkspaceId, fileIds: r
     .from(files)
     .where(and(eq(files.workspaceId, workspaceId), ne(files.status, "deleted"), inArray(files.id, [...fileIds])));
   return rows.map((row) => FileId.parse(row.id));
+}
+
+/** How many ready files these pages reference, and their size together. */
+export async function measureFilesOfPages(
+  orm: Orm,
+  o: { workspaceId: WorkspaceId; pageIds: readonly PageId[] },
+): Promise<{ count: number; bytes: number }> {
+  if (o.pageIds.length === 0) return { count: 0, bytes: 0 };
+  const used = orm
+    .select({ fileId: fileRefs.fileId })
+    .from(fileRefs)
+    .where(and(eq(fileRefs.workspaceId, o.workspaceId), inArray(fileRefs.pageId, [...o.pageIds])));
+  const [row] = await orm
+    .select({ count: count(), bytes: sql`coalesce(sum(${files.size}), 0)`.mapWith(Number) })
+    .from(files)
+    .where(and(eq(files.workspaceId, o.workspaceId), eq(files.status, "ready"), inArray(files.id, used)));
+  return row ?? { count: 0, bytes: 0 };
 }
 
 export async function refsOfPage(orm: Orm, workspaceId: WorkspaceId, pageId: PageId): Promise<FileId[]> {

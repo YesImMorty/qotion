@@ -1,9 +1,11 @@
 import { useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import type { PageId } from "@tn/core/contracts";
+import { downloadExport } from "../../../common/files/downloadExport.ts";
 import { navigate, pagePath } from "../../../common/routing/index.ts";
 import {
   IconArrowRight,
   IconCopy,
+  IconImport,
   IconLink,
   IconMore,
   IconStar,
@@ -62,6 +64,11 @@ function useMenuCommands(pageId: PageId) {
       void pageActions.duplicate(pageId).then((copyId) => {
         if (copyId !== null) navigate(pagePath(ws, copyId));
       }),
+    exportMarkdown: () =>
+      void downloadExport(`/api/v1/workspaces/${account.workspace.id}/pages/${pageId}/export`, {
+        account: account.accountIndex,
+        userId: account.userId,
+      }),
   };
 }
 
@@ -95,6 +102,9 @@ function MenuBody({ props, commands, open, close, isRow, readOnly, locked }: Men
         )}
         {!isRow && !template && (
           <ActionItem icon={<IconArrowRight size={16} />} label="Move to…" shortcut={SHORTCUTS.moveTo} disabled={locked} onSelect={then(() => open("move"))} />
+        )}
+        {!template && (
+          <ActionItem icon={<IconImport size={16} />} label="Export as Markdown" disabled={trashed} onSelect={then(commands.exportMarkdown)} />
         )}
         <AppearanceSubmenu {...props} locked={locked} />
         <MenuSeparator />
@@ -144,7 +154,7 @@ function useMenuShortcuts(commands: ReturnType<typeof useMenuCommands>, { disabl
   });
 }
 
-/** Page actions menu: favorites, copy link, duplicate, move, appearance, activity, watch, and trash with Undo. */
+/** Page actions menu: favorites, copy link, duplicate, move, export, appearance, activity, watch, and trash with Undo. */
 export function PageMenu(props: PageMenuProps): ReactElement {
   const { pageId, disabled, trashed = false } = props;
   const menu = useAnchor();
