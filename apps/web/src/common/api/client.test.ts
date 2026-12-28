@@ -424,4 +424,35 @@ describe("createApiClient", () => {
       expect(typeof call).toBe("function");
     });
   });
+
+  it("downloads a file under its server name, following an account that moved", async () => {
+    let directoryAccounts = [makeAccount(0, USER_A), makeAccount(1, USER_B)];
+    const accounts = createAccountDirectory(async () => ({ accounts: directoryAccounts }));
+    await accounts.refresh();
+    const sentAccounts: Array<string | null> = [];
+    const fetchMock: typeof globalThis.fetch = async (_input, init) => {
+      sentAccounts.push(new Headers(init?.headers).get(ACCOUNT_HEADER));
+      if (sentAccounts.length === 1) {
+        directoryAccounts = [makeAccount(0, USER_B), makeAccount(1, USER_A)];
+        return jsonResponse({ error: { code: "ACCOUNT_MISMATCH", message: "Account moved" } }, 409);
+      }
+      const disposition = `attachment; filename="_.zip"; filename*=UTF-8''${encodeURIComponent("Планы.zip")}`;
+      return new Response("zip", { headers: { "content-disposition": disposition } });
+    };
+    const client = createApiClient({ fetch: fetchMock, accounts });
+    const { blob, fileName } = await client.download("/api/v1/x/export", { account: 0, userId: USER_A });
+    expect(await blob.text()).toBe("zip");
+    expect(fileName).toBe("Планы.zip");
+    expect(sentAccounts).toEqual(["0", "1"]);
+  });
+
+  it("a download that breaks off fails as NETWORK, a refused one with its code", async () => {
+    const accounts = createAccountDirectory(async () => ({ accounts: [makeAccount(0, USER_A)] }));
+    const cut = new ReadableStream({ start: (controller) => controller.error(new TypeError("terminated")) });
+    const answers = [new Response(cut), jsonResponse({ error: { code: "LIMIT_EXCEEDED", message: "Too large" } }, 409)];
+    const client = createApiClient({ fetch: async () => answers.shift() ?? jsonResponse({}), accounts });
+    const opts = { account: 0, userId: USER_A };
+    await expect(client.download("/api/v1/x/export", opts)).rejects.toMatchObject({ code: "NETWORK" });
+    await expect(client.download("/api/v1/x/export", opts)).rejects.toMatchObject({ code: "LIMIT_EXCEEDED", message: "Too large" });
+  });
 });

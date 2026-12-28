@@ -65,7 +65,15 @@ export interface ApiClient {
     schema: ResponseSchema<T>,
     opts: SendOptions,
   ): Promise<T>;
+  /** A GET whose answer is a file; never kept for offline use. */
+  download(path: string, opts: { account: number; userId: UserId }): Promise<DownloadedFile>;
   setReadCache(cache: ReadCache | null): void;
+}
+
+export interface DownloadedFile {
+  blob: Blob;
+  /** From `Content-Disposition`; null when the server gave none. */
+  fileName: string | null;
 }
 
 function buildHeaders(params: {
@@ -256,6 +264,31 @@ async function performSend<T>(
   }
 }
 
+async function performDownload(
+  opts: ApiClientOptions,
+  req: { path: string; account: number; userId: UserId },
+): Promise<DownloadedFile> {
+  try {
+    return await executeWithRetry(opts, {
+      account: req.account,
+      userId: req.userId,
+      run: (acct, uid) =>
+        opts.fetch(req.path, {
+          method: "GET",
+          credentials: "same-origin",
+          headers: buildHeaders({ account: acct, userId: uid, hasBody: false }),
+        }),
+      onSuccess: async (res) => {
+        const encoded = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+        return { blob: await res.blob(), fileName: encoded === undefined ? null : decodeURIComponent(encoded) };
+      },
+    });
+  } catch (err) {
+    if (err instanceof TypeError) throw new ApiError("NETWORK", err.message, { status: 0 });
+    throw err;
+  }
+}
+
 async function performUnpinned<T>(
   opts: ApiClientOptions,
   req: { method: "GET" | HttpMethod; path: string; body?: unknown; schema: ResponseSchema<T> },
@@ -294,6 +327,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // eslint-disable-next-line max-params -- send(method, path, body, schema, opts)
     send: (method, path, body, schema, callOpts) =>
       performSend(opts, { method, path, body, schema, callOpts }),
+    download: (path, callOpts) => performDownload(opts, { path, ...callOpts }),
     setReadCache: (cache) => {
       readCache = cache;
     },

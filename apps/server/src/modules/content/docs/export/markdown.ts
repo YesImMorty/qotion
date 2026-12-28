@@ -8,6 +8,7 @@ import { yDocToBlocks, type ServerPartialBlock } from "../blocks/convert.ts";
 import { blocksToMarkdown } from "../markdown/convert.ts";
 import { encodeAttr } from "../markdown/media-attr.ts";
 import { readDoc } from "../store/repo.ts";
+import { toPortableBlocks, type PortableLinks } from "./portable.ts";
 
 export type PageMarkdownDeps = {
   db: { orm: NodePgDatabase };
@@ -70,16 +71,17 @@ function restoreFileTags(markdown: string, out: FileTags): string {
 /**
  * Markdown of a page body: stored Y.Doc state → blocks → Markdown. File, video and audio blocks are written as
  * tags with their stored `/api/v1/files/<id>` links; the export never mints a signed blob URL. A page with no
- * `page_docs` row exports as the empty string.
+ * `page_docs` row exports as the empty string. With `links` the Markdown stands on its own outside Qotion.
  */
 export function createPageMarkdown(deps: PageMarkdownDeps) {
-  return async function pageMarkdown(ctx: ServiceCtx, pageId: PageId): Promise<string> {
+  return async function pageMarkdown(ctx: ServiceCtx, pageId: PageId, links?: PortableLinks): Promise<string> {
     await deps.pages.get(ctx, { pageId });
     const row = await readDoc(scopedRead(deps.db.orm, ctx.workspaceId), pageId);
     if (row === null) return "";
     const doc = new Y.Doc();
     Y.applyUpdate(doc, row.ydoc);
     const stored = yDocToBlocks(doc);
+    if (links !== undefined) return blocksToMarkdown(await toPortableBlocks(stored, links));
     const out: FileTags = { stem: placeholderStem(stored), tags: [] };
     const blocks = replaceFileBlocks(stored, out);
     return restoreFileTags(await blocksToMarkdown(blocks), out);

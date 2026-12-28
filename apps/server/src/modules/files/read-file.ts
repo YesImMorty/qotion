@@ -29,6 +29,22 @@ export function getMetaOp(deps: FilesServiceDeps, facts: FileFacts): Op<{ fileId
   );
 }
 
+export type OpenedFile = { stream: Readable; size: number };
+
+/** The bytes of one ready file for a caller in this server (the export), never a redirect to the store. */
+export function openContentOp(deps: FilesServiceDeps, facts: FileFacts): Op<{ fileId: FileId }, OpenedFile> {
+  return userOp(
+    "page.read",
+    (ctx, input) => facts.ofFile(ctx, input.fileId),
+    async (_ctx, input) => {
+      const found = await loadServable(deps, input.fileId, "content");
+      const blob = found === null ? null : await deps.blob.get(found.data.key);
+      if (blob === null) throw new AppError("NOT_FOUND");
+      return blob;
+    },
+  );
+}
+
 /** A served file is `ready`, its origin page still exists in the file's workspace, and the key it serves from is set. */
 async function loadServable(deps: FilesServiceDeps, fileId: FileId, which: "content" | "thumb") {
   const file = await getFile(deps.db.orm, fileId);

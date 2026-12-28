@@ -30,6 +30,7 @@ Qotion is a workspace for docs, databases and team discussion that runs on your 
 | 👥 **Teamspaces** | A shared area for each team and a private one for each person |
 | ✨ **Templates** | Five built-in starting points, with live previews and one-step undo |
 | ✈️ **Offline** | Pages you have opened stay editable and sync when you are back |
+| 📤 **Export** | A page or a whole workspace as Markdown, with its databases as CSV and its files |
 | 🔒 **Self-hosted** | One app container and Postgres, with your files on your own disk |
 
 ## Screenshots

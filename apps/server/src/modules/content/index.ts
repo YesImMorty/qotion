@@ -161,3 +161,12 @@ export {
   type EmbedsBodyDerivedDeps,
   type SweepOrphanInlineDeps,
 } from "./embeds/public.ts";
+
+// Markdown export of a page or a workspace.
+export {
+  createExportService,
+  exportRoutes,
+  type ExportRoutesOptions,
+  type ExportService,
+  type ExportServiceDeps,
+} from "./export/public.ts";

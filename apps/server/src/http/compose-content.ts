@@ -26,6 +26,7 @@ import {
   createDeriveHooks,
   createDocWriter,
   createFlushedDocReader,
+  createExportService,
   createFavoritesService,
   createPagesHooks,
   createPageMarkdown,
@@ -47,6 +48,7 @@ import {
   embedsOnBodyDerived,
   embedsOnPageRestored,
   embedsOnPagesAccessChanged,
+  exportRoutes,
   favoritesRoutes,
   MAX_PAYLOAD_BYTES,
   pagesRoutes,
@@ -129,6 +131,7 @@ export function composeContent(input: ContentInput) {
   });
 
   const pageOps = createPageOpSupport({ write, db, access, pagesPort, now, newId, hooks: pagesHooks });
+  const exports = createExportService({ db, access, pages, rows, files, pageFacts: pageOps.pageFacts, flushDocs: collab.flushDocs, appUrl: env.appUrl });
   return {
     /** The same instances the routes use, for the MCP composition (`compose-mcp.ts`). */
     services: {
@@ -143,7 +146,7 @@ export function composeContent(input: ContentInput) {
       pageMarkdown: createPageMarkdown({ db, pages }),
       pageFacts: pageOps.pageFacts,
     },
-    registerRoutes: mountContent({ app, access, pages, pageTemplates, blocks: createBlockMoveService({ write, db, hocuspocus: collab.hocuspocus, access, pagesPort }), favorites, files, search, collab, ws, collections, properties, rows, views }, env),
+    registerRoutes: mountContent({ app, access, pages, pageTemplates, blocks: createBlockMoveService({ write, db, hocuspocus: collab.hocuspocus, access, pagesPort }), favorites, files, exports, search, collab, ws, collections, properties, rows, views }, env),
     registerJobs: contentJobs({ app, env, db, jobs, bus, write, files, pages, deriveHooks, blob, pagesHooks, collections, views }),
     /** Held for the MCP and importer turns; no HTTP route uses it. `flushedDocs` verifies comment anchors. */
     docWriter, flushedDocs: createFlushedDocReader({ db, hocuspocus: collab.hocuspocus }),
@@ -158,6 +161,7 @@ type Mount = {
   blocks: ReturnType<typeof createBlockMoveService>;
   favorites: ReturnType<typeof createFavoritesService>;
   files: ReturnType<typeof createFilesService>;
+  exports: ReturnType<typeof createExportService>;
   search: ReturnType<typeof createSearchService>;
   collab: ReturnType<typeof createCollab>;
   ws: ReturnType<typeof createWsHub>;
@@ -176,6 +180,7 @@ function mountContent(m: Mount, env: Env): () => Promise<void> {
     await app.register(pageTemplatesRoutes, { pageTemplates: m.pageTemplates, access });
     await app.register(favoritesRoutes, { favorites: m.favorites, access });
     await app.register(filesRoutes, { files: m.files, access, filesMaxBytes: env.filesMaxBytes });
+    await app.register(exportRoutes, { exports: m.exports, access });
     await app.register(searchRoutes, { search: m.search, access });
     await app.register(collectionsPlugin, { collections: m.collections, access });
     await app.register(propertiesPlugin, { service: m.properties, access, collections: m.collections, views: m.views });

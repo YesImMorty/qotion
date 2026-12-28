@@ -69,7 +69,7 @@ export const settingsTabs: SettingsTab[] = [
     label: "General",
     group: "workspace",
     icon: IconSettings,
-    subtitle: "This workspace's name and icon.",
+    subtitle: "This workspace's name, icon and export.",
     render: () => createElement(WorkspaceTab),
   },
   {
