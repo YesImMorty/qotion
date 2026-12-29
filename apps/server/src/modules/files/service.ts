@@ -9,7 +9,7 @@ import type { FileDownload } from "./meta.ts";
 import { setPageRefs, type SetPageRefsInput } from "./page-refs.ts";
 import { putContentOp, type PutContentInput } from "./put-content.ts";
 import { createPutGate } from "./put-limits.ts";
-import { getMetaOp, readContentOp, readThumbOp } from "./read-file.ts";
+import { getMetaOp, readContentOp, readThumbOp, type ReadInput } from "./read-file.ts";
 import type { WriteTx } from "../../db/tx.ts";
 
 export type { FilesServiceDeps } from "./deps.ts";
@@ -22,8 +22,8 @@ export type FilesService = {
   getMeta: Op<{ fileId: FileId }, FileResponse>;
   putContent: AnySessionOp<PutContentInput, void>;
   /** `range` is the raw `Range` header; only video and audio honour it. */
-  read: AnySessionOp<{ fileId: FileId; range?: string | undefined }, FileDownload>;
-  readThumb: AnySessionOp<{ fileId: FileId }, FileDownload>;
+  read: AnySessionOp<ReadInput, FileDownload>;
+  readThumb: AnySessionOp<ReadInput, FileDownload>;
   /**
    * Server-internal (the derive job, inside its own transaction): the one member that is not an `op`, so
    * a service-wide `assertEveryMethodIsOp` must set it aside first.

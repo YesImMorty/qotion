@@ -38,6 +38,9 @@ function sendDownload(reply: FastifyReply, found: FileDownload): FastifyReply {
   return reply.code(found.status).headers(found.headers).send(found.stream);
 }
 
+/** Fastify runs the GET handler for a HEAD too. */
+const isHead = (req: FastifyRequest): boolean => req.method === "HEAD";
+
 /** With `If-Range` the client wants the whole file unless its validator matches, and we never send one. */
 function rangeOf(req: FastifyRequest): string | undefined {
   return req.method === "GET" && req.headers["if-range"] === undefined ? req.headers.range : undefined;
@@ -81,11 +84,11 @@ export const filesRoutes: FastifyPluginAsync<FilesRoutesOptions> = async (app, o
   });
 
   typed.get("/api/v1/files/:fileId", { schema: getFileContentDoc, config: { rateLimit: FILES_READ_LIMIT } }, async (req, reply) =>
-    sendDownload(reply, await files.read(requireAnySessionCtx(req), { fileId: req.params.fileId, range: rangeOf(req) })),
+    sendDownload(reply, await files.read(requireAnySessionCtx(req), { fileId: req.params.fileId, range: rangeOf(req), head: isHead(req) })),
   );
 
   typed.get("/api/v1/files/:fileId/thumb", { schema: getFileThumbDoc, config: { rateLimit: FILES_READ_LIMIT } }, async (req, reply) =>
-    sendDownload(reply, await files.readThumb(requireAnySessionCtx(req), { fileId: req.params.fileId })),
+    sendDownload(reply, await files.readThumb(requireAnySessionCtx(req), { fileId: req.params.fileId, head: isHead(req) })),
   );
 
   // The raw-body parser lives in its own scope so it applies to this one route only.

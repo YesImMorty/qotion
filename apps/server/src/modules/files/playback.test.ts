@@ -14,6 +14,8 @@ let local: TestFiles;
 let signed: TestFiles;
 let web: FilesApp;
 let signedWeb: FilesApp;
+/** Keys read from either store. */
+const opened: string[] = [];
 
 const filler = Buffer.from(Array.from({ length: 200 }, (_, i) => i));
 /** An `ftyp` box, then bytes that name their own position. */
@@ -32,8 +34,16 @@ async function appFor(t: TestFiles): Promise<FilesApp> {
 
 beforeAll(async () => {
   s = await seedFilesScenario(db);
-  local = await createTestFiles(db);
-  signed = await createTestFiles(db, { blobOverrides: { signedGetUrl: async (key) => `https://bucket.example/${key}?sig=abc` } });
+  const counted = (t: () => TestFiles): Pick<TestFiles["blob"], "get"> => ({
+    get: (key, range) => {
+      opened.push(key);
+      return t().blob.get(key, range);
+    },
+  });
+  local = await createTestFiles(db, { blobOverrides: counted(() => local) });
+  signed = await createTestFiles(db, {
+    blobOverrides: { ...counted(() => signed), signedGetUrl: async (key) => `https://bucket.example/${key}?sig=abc` },
+  });
   web = await appFor(local);
   signedWeb = await appFor(signed);
 });
@@ -146,6 +156,47 @@ describe("video and audio playback", () => {
     expect([part.statusCode, part.body]).toEqual([206, "ftyp"]);
     const file = await get(signedWeb.app, await stored(signed, Buffer.from("plain"), { name: "a.txt", mime: "text/plain" }));
     expect(file.statusCode).toBe(302);
+  });
+});
+
+describe("HEAD", () => {
+  /** What a HEAD must repeat; the rest differs between any two replies. */
+  const compared = ({ headers }: { headers: Record<string, unknown> }): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(headers).filter(([name]) => !/^(date|x-request-id|x-ratelimit-.*)$/.test(name)));
+
+  it.each([
+    ["a video", MP4, { name: "clip.mp4", mime: "video/mp4" }],
+    ["another file", Buffer.from("plain text"), { name: "notes.txt", mime: "text/plain" }],
+  ])("of %s has the headers of a GET and never opens the stored file", async (_name, bytes, declared) => {
+    const id = await stored(local, bytes, declared);
+    const whole = await get(web.app, id);
+    opened.length = 0;
+    // RFC 9110 defines Range for GET alone, so a HEAD with one still describes the whole file.
+    for (const range of [undefined, "bytes=0-1", "bytes=99999-"]) {
+      const head = await get(web.app, id, { method: "HEAD", ...(range === undefined ? {} : { range }) });
+      expect([head.statusCode, head.body]).toEqual([200, ""]);
+      expect(compared(head)).toEqual(compared(whole));
+    }
+    expect(opened).toEqual([]);
+  });
+
+  it("of an image tells the size of the stripped copy, not of the upload", async () => {
+    const id = await stored(local, MP4);
+    await db.pool.query("UPDATE files SET sniffed_mime = 'image/png', size = 5 WHERE id = $1", [id]);
+    const head = await get(web.app, id, { method: "HEAD" });
+    expect(head.headers["content-length"]).toBe(String(MP4.length));
+    expect(compared(head)).toEqual(compared(await get(web.app, id)));
+  });
+
+  it("checks page access, and with S3 storage opens nothing for a video and redirects a plain file like a GET", async () => {
+    expect((await web.app.inject({ method: "HEAD", url: `/api/v1/files/${await stored(local, MP4)}` })).statusCode).toBe(401);
+    const video = await stored(signed, MP4);
+    const file = await stored(signed, Buffer.from("plain"), { name: "a.txt", mime: "text/plain" });
+    opened.length = 0;
+    const head = await get(signedWeb.app, video, { method: "HEAD" });
+    expect([head.statusCode, head.headers["content-length"], head.headers["accept-ranges"]]).toEqual([200, String(MP4.length), "bytes"]);
+    expect((await get(signedWeb.app, file, { method: "HEAD" })).statusCode).toBe(302);
+    expect(opened).toEqual([]);
   });
 });
 
