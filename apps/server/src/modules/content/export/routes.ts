@@ -26,12 +26,12 @@ export const exportRoutes: FastifyPluginAsync<ExportRoutesOptions> = async (app,
     return reply.headers(headers).send(stream);
   };
 
-  typed.get(`${BASE}/export`, { schema: schemas.exportWorkspace, config: { rateLimit: EXPORT_LIMIT } }, async (req, reply) => {
+  typed.get(`${BASE}/export`, { schema: schemas.exportWorkspace, exposeHeadRoute: false, config: { rateLimit: EXPORT_LIMIT } }, async (req, reply) => {
     const ctx = await access.scopeCtx(requireActor(req), req.params.workspaceId);
     return send(reply, await exports.workspace(ctx, undefined));
   });
 
-  typed.get(`${BASE}/pages/:pageId/export`, { schema: schemas.exportPage, config: { rateLimit: EXPORT_LIMIT } }, async (req, reply) => {
+  typed.get(`${BASE}/pages/:pageId/export`, { schema: schemas.exportPage, exposeHeadRoute: false, config: { rateLimit: EXPORT_LIMIT } }, async (req, reply) => {
     const ctx = await access.scopeCtx(requireActor(req), req.params.workspaceId);
     return send(reply, await exports.page(ctx, { pageId: req.params.pageId }));
   });

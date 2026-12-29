@@ -97,6 +97,14 @@ describe("exportWorkspace", () => {
     expect((await get(bob, `${ada.base}/export`)).statusCode).toBe(404);
   });
 
+  it("has no HEAD routes: they would make the whole export and throw it away", async () => {
+    const pageId = await newPage(ada, "Big");
+    for (const path of ["/export", `/pages/${pageId}/export`]) {
+      const res = await app.inject({ method: "HEAD", url: `${ada.base}${path}`, headers: ada.headers });
+      expect(res.statusCode).toBe(404);
+    }
+  });
+
   it("allows ten exports in ten minutes", async () => {
     const carl = await signIn("Carl");
     const codes: number[] = [];
