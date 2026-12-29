@@ -1,9 +1,10 @@
-import { DOC_SCHEMA_VERSION, type UserId, type WorkspaceId } from "@tn/core/contracts";
-import { IndexeddbPersistence, storeState } from "y-indexeddb";
+import type { UserId, WorkspaceId } from "@tn/core/contracts";
+import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { DocRow, getUserDb, isUserWiped, registerUserResource } from "../../../common/offline/db.ts";
-import { docName, docNameVersion } from "../../../common/offline/keys.ts";
+import { docName } from "../../../common/offline/keys.ts";
 import { setDocPending } from "../../../common/offline/pending.ts";
+import { adoptOlderCopies } from "./olderCopies.ts";
 
 export interface AttachOfflinePersistenceInput {
   userId: UserId;
@@ -22,38 +23,6 @@ export interface OfflinePersistence {
 
 const defaultNow = (): string => new Date().toISOString();
 
-async function registerDocRow(
-  input: AttachOfflinePersistenceInput,
-  name: string,
-  now: () => string,
-): Promise<void> {
-  const db = await getUserDb(input.userId);
-  const existing = DocRow.safeParse(await db.get("docs", input.pageId));
-  const pending = existing.success ? existing.data.pending : false;
-  await db.put(
-    "docs",
-    { v: 1, docName: name, workspaceId: input.workspaceId, pending, updatedAt: now() },
-    input.pageId,
-  );
-  if (pending) setDocPending(input.userId, input.pageId, true);
-}
-
-/**
- * Moves what an older editor kept in its own database (`from`) into `current`, unsent edits included. The database is
- * emptied, not deleted: a tab still running that editor may hold it open.
- */
-export async function adoptOlderState(current: IndexeddbPersistence, from: string): Promise<void> {
-  if (docNameVersion(from) >= DOC_SCHEMA_VERSION) return;
-  const doc = new Y.Doc();
-  const older = new IndexeddbPersistence(from, doc);
-  await older.whenSynced;
-  Y.applyUpdate(current.doc, Y.encodeStateAsUpdate(doc));
-  await storeState(current, false);
-  older.db?.transaction("updates", "readwrite").objectStore("updates").clear();
-  await older.destroy();
-  doc.destroy();
-}
-
 /**
  * Attaches y-indexeddb persistence to a Y.Doc for one page, records it in the user's `docs` registry,
  * and registers its cleanup with `registerUserResource` so a wipe can close it before deleting IndexedDB.
@@ -68,19 +37,22 @@ export function attachOfflinePersistence(
   let destroyed = false;
   let destroyPromise: Promise<void> | null = null;
 
+  /** The last `setPending`, null before the first. */
+  let latest: boolean | null = null;
+
   const whenLoaded = (async () => {
     await persistence.whenSynced;
+    await adoptOlderCopies(persistence, { userId: input.userId, pageId: input.pageId, stopped: () => destroyed });
     if (destroyed) return;
-    const row = DocRow.safeParse(await (await getUserDb(input.userId)).get("docs", input.pageId));
-    if (destroyed) return;
-    if (row.success) await adoptOlderState(persistence, row.data.docName);
-    if (destroyed) return;
-    await registerDocRow(input, name, now);
+    const pending = await registerDocRow(input, name, now);
+    if (pending && latest === null) setDocPending(input.userId, input.pageId, true);
   })();
 
-  // Writes of one doc's pending flag run in call order on the shared connection, so the last call wins.
-  let lastWrite: Promise<void> = Promise.resolve();
+  // Flag writes run one by one on the shared connection. They wait for the load: until then the row may be all that
+  // says an older copy holds unsent edits.
+  let lastWrite: Promise<void> = whenLoaded.catch(() => undefined);
   const setPending = (pending: boolean): Promise<void> => {
+    latest = pending;
     if (!isUserWiped(input.userId)) setDocPending(input.userId, input.pageId, pending);
     const write = lastWrite.then(async () => {
       if (destroyed) return;
@@ -89,7 +61,7 @@ export function attachOfflinePersistence(
         if (destroyed) return;
         await db.put(
           "docs",
-          { v: 1, docName: name, workspaceId: input.workspaceId, pending, updatedAt: now() },
+          { v: 1, docName: name, workspaceId: input.workspaceId, pending: latest ?? pending, updatedAt: now() },
           input.pageId,
         );
       } catch {
@@ -117,4 +89,17 @@ export function attachOfflinePersistence(
     setPending,
     destroy,
   };
+}
+
+/** Points the page's row at the current database, keeping its pending flag, which is returned. */
+async function registerDocRow(input: AttachOfflinePersistenceInput, name: string, now: () => string): Promise<boolean> {
+  const db = await getUserDb(input.userId);
+  const existing = DocRow.safeParse(await db.get("docs", input.pageId));
+  const pending = existing.success ? existing.data.pending : false;
+  await db.put(
+    "docs",
+    { v: 1, docName: name, workspaceId: input.workspaceId, pending, updatedAt: now() },
+    input.pageId,
+  );
+  return pending;
 }

@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { DocRow, getUserDb, isUserWiped, registerUserResource } from "../../../common/offline/db.ts";
 import { docName, docNameVersion } from "../../../common/offline/keys.ts";
 import { setDocPending } from "../../../common/offline/pending.ts";
-import { adoptOlderState } from "./persistence.ts";
+import { adoptOlderCopies } from "./olderCopies.ts";
 
 export interface SyncPendingProvider {
   synced: boolean;
@@ -135,7 +135,7 @@ async function syncSingleDoc(
   try {
     await persistence.whenSynced;
     if (released) return false;
-    await adoptOlderState(persistence, entry.row.docName);
+    await adoptOlderCopies(persistence, { userId: input.userId, pageId: entry.pageId, stopped: () => released });
     if (released) return false;
     provider = input.providerFactory({
       pageId: entry.pageId,

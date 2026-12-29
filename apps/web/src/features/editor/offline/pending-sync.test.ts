@@ -219,17 +219,19 @@ describe("syncPendingDocs failure handling", () => {
 });
 
 describe("syncPendingDocs after an update of the app", () => {
-  it("sends the edits an older editor left and moves them to the current database", async () => {
-    const pageId = "01950000-0000-7000-8000-0000000000q5";
+  /** The page as an older editor left it; the row may already name the current database. */
+  async function leaveOldCopy(pageId: string, rowName?: string): Promise<void> {
     const oldName = `tn:v1:${userId}:${pageId}`;
     const before = new Y.Doc();
     const old = new IndexeddbPersistence(oldName, before);
     await old.whenSynced;
     before.getText("body").insert(0, "typed offline");
     await old.destroy();
-    const db = await openUserDb(userId);
-    await db.put("docs", { v: 1, docName: oldName, workspaceId, pending: true, updatedAt: fixedNow() }, pageId);
+    const row = { v: 1 as const, docName: rowName ?? oldName, workspaceId, pending: true, updatedAt: fixedNow() };
+    await (await openUserDb(userId)).put("docs", row, pageId);
+  }
 
+  async function replay(): Promise<string> {
     let sent = "";
     await syncPendingDocs({
       userId,
@@ -242,8 +244,33 @@ describe("syncPendingDocs after an update of the app", () => {
         return provider;
       },
     });
+    return sent;
+  }
 
-    expect(sent).toBe("typed offline");
-    expect(DocRow.parse(await db.get("docs", pageId))).toMatchObject({ docName: docName(userId, pageId), pending: false });
+  const rowOf = async (pageId: string): Promise<DocRow> => DocRow.parse(await (await openUserDb(userId)).get("docs", pageId));
+
+  it("sends the edits an older editor left and moves them to the current database", async () => {
+    const pageId = "01950000-0000-7000-8000-0000000000q5";
+    await leaveOldCopy(pageId);
+    expect(await replay()).toBe("typed offline");
+    expect(await rowOf(pageId)).toMatchObject({ docName: docName(userId, pageId), pending: false });
+  });
+
+  it("finds them when the row already names the current database", async () => {
+    const pageId = "01950000-0000-7000-8000-0000000000q6";
+    await leaveOldCopy(pageId, docName(userId, pageId));
+    expect(await replay()).toBe("typed offline");
+  });
+
+  it("neither loses them when the page is opened during the replay", async () => {
+    const pageId = "01950000-0000-7000-8000-0000000000q7";
+    await leaveOldCopy(pageId);
+    const doc = new Y.Doc();
+    const sent = replay();
+    const editor = attachOfflinePersistence(doc, { userId, workspaceId, pageId, now: fixedNow });
+    await editor.whenLoaded;
+    expect(await sent).toBe("typed offline");
+    expect(doc.getText("body").toString()).toBe("typed offline");
+    await editor.destroy();
   });
 });
