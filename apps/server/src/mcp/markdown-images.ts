@@ -75,7 +75,8 @@ export function findRemoteImages(md: string): string[] {
 export const ATTACHMENT_KINDS = ["file", "pdf", "video", "audio"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 
-export type FoundAttachment = { kind: AttachmentKind; url: string; name: string };
+/** `caption` as a video or audio tag has it, empty for the rest. */
+export type FoundAttachment = { kind: AttachmentKind; url: string; name: string; caption: string };
 /** The replacement for one attachment, or undefined to keep the original text. */
 export type AttachmentRewrite = (attachment: FoundAttachment) => string | undefined;
 
@@ -87,15 +88,18 @@ function attachmentKind(raw: string): AttachmentKind | null {
 
 function rewriteAttachmentsText(text: string, rewrite: AttachmentRewrite): string {
   return text.replace(ATTACHMENT_TAG, (...m: string[]) => {
-    const [whole = "", rawKind = "", rawAttrs = "", caption] = m;
+    const [whole = "", rawKind = "", rawAttrs = "", label = ""] = m;
     const kind = attachmentKind(rawKind);
     if (kind === null) return whole;
     const a = attrsOf(rawAttrs);
     const url = a["source"] ?? a["src"] ?? a["url"] ?? "";
     if (!HTTPS.test(url)) return whole;
-    return rewrite({ kind, url, name: caption?.trim() ?? "" }) ?? whole;
+    return rewrite({ kind, url, name: label.trim(), caption: captionOf(kind, a) }) ?? whole;
   });
 }
+
+const captionOf = (kind: AttachmentKind, attrs: Record<string, string>): string =>
+  kind === "video" || kind === "audio" ? (attrs["caption"] ?? "") : "";
 
 /** Applies `rewrite` to every https attachment tag outside code. */
 export function rewriteRemoteAttachments(md: string, rewrite: AttachmentRewrite): string {

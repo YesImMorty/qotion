@@ -1,6 +1,7 @@
 import type { PageId } from "@tn/core/contracts";
 import type { ServiceCtx } from "../db/ctx.ts";
 import { AppError } from "../errors.ts";
+import { encodeAttr } from "../modules/content/index.ts";
 import {
   findRemoteAttachments,
   findRemoteImages,
@@ -141,10 +142,11 @@ export async function importRemoteImages(env: ToolEnv, ctx: ServiceCtx, input: I
     if (outcome === undefined || !("stored" in outcome)) return undefined;
     return kind === "notion" ? `<image source="${outcome.stored}">${alt}</image>` : `![${escapeAlt(alt)}](${outcome.stored})`;
   });
-  const markdown = rewriteRemoteAttachments(withImages, ({ kind, url, name }) => {
+  const markdown = rewriteRemoteAttachments(withImages, ({ kind, url, name, caption }) => {
     const outcome = attachmentOutcomes.get(attachmentKey({ url, name }));
     if (outcome === undefined || !("stored" in outcome)) return undefined;
-    return `<${kind} source="${outcome.stored}">${name.replace(/[<>]/g, "_")}</${kind}>`;
+    const captionAttr = caption === "" ? "" : ` caption="${encodeAttr(caption)}"`;
+    return `<${kind} source="${outcome.stored}"${captionAttr}>${name.replace(/[<>]/g, "_")}</${kind}>`;
   });
   return { markdown, warnings };
 }

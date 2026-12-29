@@ -82,6 +82,21 @@ describe("importRemoteImages", () => {
     expect(storeRemoteImage).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps the caption of an imported video or audio file, its characters still encoded", async () => {
+    const storeRemoteFile = vi.fn(async () => FILE);
+    const md =
+      '<video source="https://h.example/a.mp4" caption="Take 2 &amp; &quot;final&quot; &lt;cut&gt;">a.mp4</video>\n' +
+      "<audio caption='It&#39;s on' source=\"https://h.example/b.mp3\"/>\n" +
+      '<file source="https://h.example/c.zip" caption="none">c.zip</file>\n<video source="https://h.example/a.mp4" caption="Again">a.mp4</video>';
+    const out = await importRemoteImages(envWith({ storeRemoteFile }), ctx, { pageId: PAGE, markdown: md, budget: imageBudget() });
+    expect(out.markdown).toBe(
+      `<video source="${FILE}" caption="Take 2 &#38; &#34;final&#34; &#60;cut&#62;">a.mp4</video>\n` +
+        `<audio source="${FILE}" caption="It's on"></audio>\n` +
+        `<file source="${FILE}">c.zip</file>\n<video source="${FILE}" caption="Again">a.mp4</video>`,
+    );
+    expect(storeRemoteFile).toHaveBeenCalledTimes(3);
+  });
+
   it(`downloads at most ${MAX_IMAGES_PER_CALL} images per call, sharing the budget across writes`, async () => {
     const storeRemoteImage = vi.fn(async () => FILE);
     const env = envWith({ storeRemoteImage });
