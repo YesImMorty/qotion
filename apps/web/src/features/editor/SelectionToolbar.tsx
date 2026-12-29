@@ -7,7 +7,6 @@ import {
   FileDownloadButton,
   FilePreviewButton,
   FileRenameButton,
-  FileReplaceButton,
   FormattingToolbarController,
   TableCellMergeButton,
   useBlockNoteEditor,
@@ -18,6 +17,7 @@ import { useMemo } from "react";
 import type { ReactElement } from "react";
 import { useIsMobile } from "../../common/layout/useIsMobile.ts";
 import { LinkButton } from "./LinkButton.tsx";
+import { ReplaceButton } from "./blocks/media/ReplaceButton.tsx";
 import { turnIntoItems } from "./blockMenuParts.tsx";
 import { startComment, type CommentTargets } from "./comments/startComment.ts";
 import { MobileEditorBar } from "./MobileEditorBar.tsx";
@@ -74,7 +74,7 @@ function Toolbar({ onCommentBlock, onCommentRange }: CommentTargets): ReactEleme
       <TurnIntoSelect />
       <TableCellMergeButton />
       <FileCaptionButton />
-      <FileReplaceButton />
+      <ReplaceButton />
       <FileRenameButton />
       <FileDeleteButton />
       <FileDownloadButton />

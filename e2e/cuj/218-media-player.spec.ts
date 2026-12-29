@@ -1,5 +1,5 @@
 // A video uploaded from the slash menu and one dropped on the page play in place, seek, and are still there after a
-// reload; a page dressed up as a video is only offered as a download.
+// reload; a page dressed up as a video is only offered as a download. "Replace" takes only an upload.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "../helpers/auth.ts";
 import { uniqueEmail } from "../helpers/ids.ts";
@@ -22,6 +22,7 @@ const CLIP = Buffer.from(
   ].join(""),
   "base64",
 );
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const HTML = Buffer.from("<!doctype html><title>not a video</title>");
 
 async function openNewPage(page: Page): Promise<Locator> {
@@ -97,4 +98,38 @@ test("CUJ-218 a web page named like a video is only a download", async ({ page, 
   const res = await context.request.get((await link.getAttribute("href")) ?? "");
   expect(res.headers()["content-type"]).toBe("application/octet-stream");
   expect(res.headers()["content-disposition"]).toMatch(/^attachment;/);
+});
+
+/** Selects the block and opens "Replace"; returns the names of the panel's tabs. */
+async function replaceTabs(page: Page, media: Locator): Promise<string[]> {
+  // The clip and the picture are too small to hit.
+  await media.evaluate((el: HTMLElement) => Object.assign(el.style, { width: "240px", height: "160px" }));
+  await media.click({ position: { x: 60, y: 40 } });
+  await page.getByRole("button", { name: /^Replace/ }).click();
+  await expect(page.getByRole("tab", { name: "Upload" })).toBeVisible();
+  return page.getByRole("tab").allTextContents();
+}
+
+test("CUJ-218 a video is replaced by an upload only, an image still by a link too", async ({ page, context }) => {
+  const { accountIndex, slug } = await signIn(context, { email: uniqueEmail("cuj218c"), name: "Media Tester" });
+  await page.goto(`/u/${accountIndex}/w/${slug}`);
+  const editor = await openNewPage(page);
+  await uploadVideo(page, "harbour.webm", CLIP);
+  const video = editor.locator("video");
+  await expect(video).toHaveCount(1, { timeout: 15_000 });
+  const before = (await video.getAttribute("src")) ?? "";
+
+  expect(await replaceTabs(page, video)).toEqual(["Upload"]);
+  await page.locator('input[type="file"]').last().setInputFiles({ name: "market.webm", mimeType: "video/webm", buffer: CLIP });
+  await expect(video).not.toHaveAttribute("src", before, { timeout: 15_000 });
+  await expect(video).toHaveAttribute("src", /^\/api\/v1\/files\//);
+  expect(await playFromThree(video)).toBeGreaterThanOrEqual(3);
+
+  await openNewPage(page);
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: /^Image/ }).click();
+  await page.locator('input[type="file"]').last().setInputFiles({ name: "dot.png", mimeType: "image/png", buffer: PIXEL });
+  const image = editor.locator("img");
+  await expect(image).toHaveCount(1, { timeout: 15_000 });
+  expect(await replaceTabs(page, image)).toEqual(["Upload", "Embed"]);
 });
