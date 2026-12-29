@@ -7,8 +7,9 @@ import type { PageService } from "../pages/service.ts";
 import type { RowService } from "../rows/service.ts";
 import { loadCollectionSchema } from "../schema/read.ts";
 import { csvLine, CSV_BOM, rowCells } from "./csv.ts";
-import { createFileShelf, orNull, type ExportFilesPort, type FileShelf } from "./files.ts";
+import { createFileShelf, type ExportFilesPort, type FileShelf } from "./files.ts";
 import { relativeLink, type PlacedPage } from "./layout.ts";
+import { orNull } from "./or-null.ts";
 import type { ZipEntry } from "./zip.ts";
 
 export type EntriesDeps = {

@@ -1,4 +1,5 @@
-import type { Readable } from "node:stream";
+import { randomBytes } from "node:crypto";
+import { Readable } from "node:stream";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PageId, PropertyId, RowId, type CollectionId, type FileId, type PropertyType, type TeamId, type UserId, type WorkspaceId } from "@tn/core/contracts";
 import { FIXED_NOW } from "../../../../test/harness/clock.ts";
@@ -276,6 +277,36 @@ describe("what changes while an export is sent", () => {
     const { root } = await newDatabase(1);
     vi.spyOn(t.rows, "list").mockRejectedValueOnce(new Error("database down"));
     await expect(exportPage(root)).rejects.toThrow("database down");
+  });
+
+  async function pageWithFile() {
+    const root = await newPage("Photos");
+    const file = await newFile(root, "cat.png", "cat");
+    await writeBody(db, root, [{ type: "image", props: { url: `/api/v1/files/${file}` } }]);
+    return { root, file };
+  }
+
+  it("leaves out a file deleted after its page was written", async () => {
+    const { root } = await pageWithFile();
+    vi.spyOn(t.files.service, "openContent").mockRejectedValueOnce(new AppError("NOT_FOUND"));
+    expect(Object.keys(await exportPage(root))).toEqual(["Photos.md"]);
+  });
+
+  it("closes a file that was being opened when the reader left", async () => {
+    const { root } = await pageWithFile();
+    const { stream } = await t.service.page(owner(), { pageId: root });
+    const content = new Readable({
+      read() {
+        this.push(randomBytes(50_000));
+      },
+    });
+    const opened = vi.spyOn(t.files.service, "openContent").mockImplementationOnce(async () => {
+      stream.destroy();
+      return { stream: content, size: 1_000_000 };
+    });
+    stream.on("error", () => undefined).resume();
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(content.destroyed).toBe(true));
   });
 });
 

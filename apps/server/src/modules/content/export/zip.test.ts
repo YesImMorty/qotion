@@ -1,9 +1,11 @@
+import { Readable } from "node:stream";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { FIXED_NOW } from "../../../../test/harness/clock.ts";
 import { readZip } from "../../../../test/harness/zip.ts";
+import { AppError } from "../../../errors.ts";
 import { zipStream, type ZipEntry } from "./zip.ts";
 
 async function* chunks(...parts: string[]): AsyncGenerator<Uint8Array> {
@@ -57,6 +59,16 @@ describe("zipStream", () => {
     await stream.next();
     expect(asked).toEqual(["a"]);
     await stream.return(undefined);
+  });
+
+  it("leaves out an entry whose data is gone before its first byte", async () => {
+    const gone = new Readable({
+      read() {
+        this.destroy(new AppError("NOT_FOUND"));
+      },
+    });
+    const archive = await collect(zipStream(entries({ name: "a", data: chunks("x") }, { name: "gone", data: gone }, { name: "b", data: chunks("y") }), options));
+    expect([...readZip(archive).keys()]).toEqual(["a", "b"]);
   });
 
   it("holds next to nothing for the entries already written", async () => {
