@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { crc32 } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { FIXED_NOW } from "../../../../test/harness/clock.ts";
@@ -55,6 +57,26 @@ describe("zipStream", () => {
     await stream.next();
     expect(asked).toEqual(["a"]);
     await stream.return(undefined);
+  });
+
+  it("holds next to nothing for the entries already written", async () => {
+    setFlagsFromString("--expose-gc");
+    const collectGarbage: () => void = runInNewContext("gc");
+    const held = async (): Promise<number> => {
+      for (let i = 0; i < 3; i += 1) {
+        collectGarbage();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      return process.memoryUsage().arrayBuffers;
+    };
+    const before = await held();
+    let after = Number.POSITIVE_INFINITY;
+    async function* many(): AsyncGenerator<ZipEntry> {
+      for (let i = 0; i < 2_000; i += 1) yield { name: `Page ${i}.md`, data: chunks("small") };
+      after = await held();
+    }
+    for await (const chunk of zipStream(many(), options)) expect(chunk.length).toBeGreaterThan(0);
+    expect(after - before).toBeLessThan(5_000_000);
   });
 
   it("stops at the size limit", async () => {
