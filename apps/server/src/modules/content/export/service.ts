@@ -16,9 +16,12 @@ import { safeName } from "./names.ts";
 import { listExportPages, type ExportScope } from "./repo.ts";
 import { zipStream } from "./zip.ts";
 
+/** `maxBytes` is for the uploads, whose size is known up front. */
 export type ExportLimits = { maxPages: number; maxFiles: number; maxBytes: number };
 
 const LIMITS: ExportLimits = { maxPages: 20_000, maxFiles: 20_000, maxBytes: 2 * 1024 ** 3 };
+/** Room for the Markdown and CSV on top of the uploads: both together stay below the 4 GiB a ZIP can hold. */
+const TEXT_BYTES = 1024 ** 3;
 
 export type ExportServiceDeps = EntriesDeps & {
   access: WorkspaceAccess;
@@ -32,7 +35,7 @@ export type ExportArchive = { fileName: string; stream: Readable };
 
 /**
  * Markdown exports as a ZIP, written while it is sent. Every refusal comes before the first byte, except for
- * files added in the last moments: those can still cut an export that grows past its limit.
+ * files added in the last moments and text beyond `TEXT_BYTES`: those can still cut an export that grows past its limit.
  */
 export function createExportService(deps: ExportServiceDeps) {
   return { page: pageOp(deps), workspace: workspaceOp(deps) };
@@ -95,7 +98,7 @@ async function archive(deps: ExportServiceDeps, ctx: ServiceCtx, { name, pages, 
   const people = await memberNames(deps, ctx);
   const entries = exportEntries(deps, ctx, { pages: placePages(pages, roots), people });
   const { maxBytes } = deps.limits ?? LIMITS;
-  const stream = Readable.from(zipStream(entries, { modifiedAt: ctx.now, maxBytes }), { objectMode: false });
+  const stream = Readable.from(zipStream(entries, { modifiedAt: ctx.now, maxBytes: maxBytes + TEXT_BYTES }), { objectMode: false });
   return { fileName: `${safeName(name)}.zip`, stream };
 }
 

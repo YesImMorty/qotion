@@ -6,7 +6,7 @@ const ZIP = { contentType: "application/zip", description: "The ZIP archive" };
 const LAYOUT =
   "Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, " +
   "and uploaded files are in `files/`; links between them are relative. " +
-  "At most 20,000 pages, 20,000 files and 2 GiB (409 `LIMIT_EXCEEDED`).";
+  "At most 20,000 pages, 20,000 files and 2 GiB of files (409 `LIMIT_EXCEEDED`).";
 
 export const exportRouteSchemas = {
   exportWorkspace: routeSchema({
