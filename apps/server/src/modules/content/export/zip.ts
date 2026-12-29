@@ -2,7 +2,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { crc32, createDeflateRaw } from "node:zlib";
 import { AppError } from "../../../errors.ts";
+import { orNull } from "./or-null.ts";
 
+/** Data that turns out to be gone (`orNull`) before its first byte leaves the entry out. */
 export type ZipEntry = { name: string; data: AsyncIterable<Uint8Array> };
 
 export type ZipOptions = { modifiedAt: Date; maxBytes: number };
@@ -29,16 +31,24 @@ export async function* zipStream(entries: AsyncIterable<ZipEntry>, options: ZipO
   let total = 0;
   for await (const entry of entries) {
     const item: Written = { name: entry.name, crc: 0, size: 0, packed: 0, offset };
-    const header = localHeader(item.name, stamp);
-    yield header;
-    for await (const chunk of deflated(entry.data, (raw) => {
+    const packed = deflated(entry.data, (raw) => {
       item.crc = crc32(raw, item.crc);
       item.size += raw.length;
       total += raw.length;
       if (total > options.maxBytes) throw new AppError("LIMIT_EXCEEDED", "The export is too large");
-    })) {
-      item.packed += chunk.length;
-      yield chunk;
+    });
+    // Read before the header is sent: after it the entry could no longer be left out.
+    const first = await orNull(packed.next());
+    if (first === null) continue;
+    const header = localHeader(item.name, stamp);
+    try {
+      yield header;
+      for (let chunk = first; chunk.done !== true; chunk = await packed.next()) {
+        item.packed += chunk.value.length;
+        yield chunk.value;
+      }
+    } finally {
+      await packed.return(undefined);
     }
     const descriptor = dataDescriptor(item);
     yield descriptor;

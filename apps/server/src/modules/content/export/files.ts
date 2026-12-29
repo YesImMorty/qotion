@@ -1,10 +1,10 @@
 import { posix } from "node:path";
 import type { FileId } from "@tn/core/contracts";
 import type { ServiceCtx } from "../../../db/ctx.ts";
-import { AppError } from "../../../errors.ts";
 import type { FilesService } from "../../files/index.ts";
 import { FILES_DIR } from "./layout.ts";
 import { createNameClaims, safeFileName } from "./names.ts";
+import { orNull } from "./or-null.ts";
 import type { ZipEntry } from "./zip.ts";
 
 export type ExportFilesPort = Pick<FilesService, "getMeta" | "openContent">;
@@ -14,6 +14,10 @@ export function createFileShelf(files: ExportFilesPort, ctx: ServiceCtx) {
   const claim = createNameClaims();
   const paths = new Map<FileId, string | null>();
   const waiting: { fileId: FileId; path: string }[] = [];
+  /** Opened by its first read: opened any sooner, nothing would close it if the reader left in between. */
+  async function* content(fileId: FileId): AsyncGenerator<Uint8Array> {
+    yield* (await files.openContent(ctx, { fileId })).stream;
+  }
   return {
     /** Its path in the archive; null when the reader may not have it, or it is not ready. */
     async pathOf(fileId: FileId): Promise<string | null> {
@@ -31,23 +35,10 @@ export function createFileShelf(files: ExportFilesPort, ctx: ServiceCtx) {
       return path;
     },
     /** The files named since the last call. */
-    async *take(): AsyncGenerator<ZipEntry> {
-      for (const { fileId, path } of waiting.splice(0)) {
-        const opened = await orNull(files.openContent(ctx, { fileId }));
-        if (opened !== null) yield { name: path, data: opened.stream };
-      }
+    *take(): Generator<ZipEntry> {
+      for (const { fileId, path } of waiting.splice(0)) yield { name: path, data: content(fileId) };
     },
   };
 }
 
 export type FileShelf = ReturnType<typeof createFileShelf>;
-
-/** Null for what the reader cannot see, or what went away since the export began. */
-export async function orNull<T>(read: Promise<T>): Promise<T | null> {
-  try {
-    return await read;
-  } catch (err) {
-    if (err instanceof AppError && (err.code === "NOT_FOUND" || err.code === "FORBIDDEN")) return null;
-    throw err;
-  }
-}
