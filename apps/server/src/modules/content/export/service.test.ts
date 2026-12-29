@@ -1,11 +1,12 @@
 import type { Readable } from "node:stream";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { PageId, PropertyId, RowId, type CollectionId, type FileId, type PropertyType, type TeamId, type UserId, type WorkspaceId } from "@tn/core/contracts";
 import { FIXED_NOW } from "../../../../test/harness/clock.ts";
 import { seedPage } from "../../../../test/harness/content.ts";
 import { closeTestDb, getTestDb } from "../../../../test/harness/db.ts";
 import { readZip } from "../../../../test/harness/zip.ts";
 import { systemCtx, type ServiceCtx } from "../../../db/ctx.ts";
+import { AppError } from "../../../errors.ts";
 import { newId } from "../../../ids.ts";
 import { collect } from "../../files/test-helpers.ts";
 import { assertEveryMethodIsOp } from "../../workspaces/index.ts";
@@ -216,6 +217,65 @@ describe("a database export", () => {
     expect(csv.match(/^Bulk \d+,/gm)).toHaveLength(120);
     expect(csv).toContain("Bulk 119,");
     expect(JSON.stringify(files)).not.toContain("Thrown away");
+  });
+});
+
+describe("what changes while an export is sent", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Runs `change` when the export first reads rows, so after it has listed its pages. */
+  function beforeRows(change: () => Promise<unknown>) {
+    const { list } = t.rows;
+    return vi.spyOn(t.rows, "list").mockImplementationOnce(async (ctx, input) => {
+      await change();
+      return list(ctx, input);
+    });
+  }
+
+  async function newDatabase(rows: number) {
+    const root = await newPage("Work");
+    const { collection, properties } = await t.collections.create(owner(), { parent: { type: "page", pageId: root }, inline: true, title: "List" });
+    const title = String(properties[0]?.def.id);
+    const rowIds: PageId[] = [];
+    for (let i = 0; i < rows; i += 1) {
+      const { row } = await t.rows.create(owner(), { collectionId: collection.id, props: { [title]: [{ text: `Row ${i}` }] } });
+      rowIds.push(PageId.parse(row.id));
+      await writeBody(db, PageId.parse(row.id), [says("body")]);
+    }
+    return { root, databaseId: PageId.parse(collection.id), rowIds };
+  }
+
+  it("ends the CSV of a database trashed meanwhile, and goes on without its rows", async () => {
+    const { root, databaseId } = await newDatabase(120);
+    await newPage("After", { parentPageId: root, position: "zz" });
+    const list = beforeRows(() => t.pages.trash(owner(), { pageId: databaseId }));
+    expect(await exportPage(root)).toEqual({ "Work.md": "# Work\n", "Work/List.csv": "\uFEFFName\r\n", "Work/After.md": "# After\n" });
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rows read before the database went away", async () => {
+    const { root } = await newDatabase(120);
+    const { list } = t.rows;
+    vi.spyOn(t.rows, "list").mockImplementationOnce((ctx, input) => list(ctx, input)).mockRejectedValueOnce(new AppError("FORBIDDEN"));
+    const csv = (await exportPage(root))["Work/List.csv"] ?? "";
+    expect(csv.match(/^Row \d+\r$/gm)).toHaveLength(100);
+  });
+
+  it("leaves out a row and a page trashed meanwhile", async () => {
+    const { root, rowIds } = await newDatabase(2);
+    const later = await newPage("Later", { parentPageId: root, position: "zz" });
+    beforeRows(async () => {
+      for (const pageId of [rowIds[0] ?? root, later]) await t.pages.trash(owner(), { pageId });
+    });
+    const files = await exportPage(root);
+    expect(Object.keys(files)).toEqual(["Work.md", "Work/List.csv", "Work/List/Row 1.md"]);
+    expect(files["Work/List.csv"]).toBe("\uFEFFName\r\nRow 1\r\n");
+  });
+
+  it("still fails when rows cannot be read for any other reason", async () => {
+    const { root } = await newDatabase(1);
+    vi.spyOn(t.rows, "list").mockRejectedValueOnce(new Error("database down"));
+    await expect(exportPage(root)).rejects.toThrow("database down");
   });
 });
 
