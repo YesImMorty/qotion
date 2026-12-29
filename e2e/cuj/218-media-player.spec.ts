@@ -1,5 +1,6 @@
 // A video uploaded from the slash menu and one dropped on the page play in place, seek, and are still there after a
-// reload; a page dressed up as a video is only offered as a download. "Replace" takes only an upload.
+// reload; a page dressed up as a video is only offered as a download. "Replace" takes only an upload, and a server
+// fault is not blamed on the file.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signIn } from "../helpers/auth.ts";
 import { uniqueEmail } from "../helpers/ids.ts";
@@ -132,4 +133,24 @@ test("CUJ-218 a video is replaced by an upload only, an image still by a link to
   const image = editor.locator("img");
   await expect(image).toHaveCount(1, { timeout: 15_000 });
   expect(await replaceTabs(page, image)).toEqual(["Upload", "Embed"]);
+});
+
+test("CUJ-218 a video is back after a server fault without a page reload", async ({ page, context }) => {
+  const { accountIndex, slug } = await signIn(context, { email: uniqueEmail("cuj218d"), name: "Media Tester" });
+  await page.goto(`/u/${accountIndex}/w/${slug}`);
+  const editor = await openNewPage(page);
+  await uploadVideo(page, "harbour.webm", CLIP);
+  const video = editor.locator("video");
+  await expect(video).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.getByText(/^Edited/)).toBeVisible();
+
+  const files = /\/api\/v1\/files\/[0-9a-f-]+$/;
+  await page.route(files, (route) => route.fulfill({ status: 502, body: "bad gateway" }));
+  await page.reload();
+  await expect(editor.getByText("Couldn't load this video file.")).toBeVisible({ timeout: 15_000 });
+  await expect(video).toBeHidden();
+  await page.unroute(files);
+  await editor.getByRole("button", { name: "Try again" }).click();
+  await expect(video).toBeVisible();
+  expect(await playFromThree(video)).toBeGreaterThanOrEqual(3);
 });
