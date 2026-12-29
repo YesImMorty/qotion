@@ -39,11 +39,21 @@ describe("placePages", () => {
     expect(paths([page(1, "files")], "Team")).toEqual([["Team/files.md", null, "Team/files.md"]]);
   });
 
-  it("stops nesting before a path gets too long to unpack", () => {
-    const deep = Array.from({ length: 40 }, (_, i) => page(i + 1, "я".repeat(60), i === 0 ? {} : { parentId: id(i) }));
-    const all = paths(deep).map((p) => p[0] ?? "");
-    expect(Math.max(...all.map((path) => Buffer.byteLength(path)))).toBeLessThan(800);
-    expect(new Set(all).size).toBe(40);
+  it.each([
+    ["Latin", "a".repeat(200)],
+    ["Cyrillic", "я".repeat(60)],
+    ["short", "Meeting notes"],
+  ])("keeps deep %s paths short enough for Windows, each its own", (_name, title) => {
+    const chain = Array.from({ length: 40 }, (_, i) => page(i + 1, title, i === 0 ? {} : { parentId: id(i) }));
+    const twins = Array.from({ length: 40 }, (_, i) => page(i + 101, title, { parentId: id(i + 1), kind: "database" }));
+    const all = paths([...chain, ...twins], "Team ".repeat(40)).flatMap(([markdown, csv]) => markdown ?? csv ?? []);
+    expect(Math.max(...all.map((path) => path.length))).toBeLessThanOrEqual(170);
+    expect(new Set(all.map((path) => path.toUpperCase())).size).toBe(80);
+  });
+
+  it("still nests under a long title", () => {
+    const [parent, child] = paths([page(1, "a".repeat(200)), page(2, "Child", { parentId: id(1) })]).map((p) => p[0] ?? "");
+    expect(child).toBe(`${parent?.replace(/\.md$/, "")}/Child.md`);
   });
 });
 

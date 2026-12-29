@@ -3,8 +3,14 @@ import type { PageId, TeamId } from "@tn/core/contracts";
 import { createNameClaims, safeName, type ClaimName } from "./names.ts";
 
 export const FILES_DIR = "files";
-/** Below this a folder's pages stay next to it: longer paths cannot be unpacked on macOS. */
-const MAX_DIR_BYTES = 600;
+/** Windows allows 259 with the folder it is unpacked into, which leaves that folder 89. */
+const MAX_PATH = 170;
+const MAX_DIR = 110;
+const MAX_TEAM = 40;
+/** With less room than this for its name a page gets no folder: its subpages go next to it. */
+const MIN_FOLDER_ROOM = 40;
+/** A slash, a number such as " 20000", an extension and the "_" of a reserved name. */
+const NAME_EXTRAS = 12;
 
 export type ExportPage = {
   id: PageId;
@@ -39,7 +45,7 @@ export function placePages(pages: readonly ExportPage[], roots: readonly ExportR
   type Step = { page: ExportPage; dir: string; parentLink: string | null };
   const stack: Step[] = roots
     .flatMap(({ folder, pageIds }) => {
-      const dir = folder === null ? "" : claimsIn("")(safeName(folder), [""]);
+      const dir = folder === null ? "" : claimsIn("")(safeName(folder, { maxLength: MAX_TEAM }), [""]);
       return pageIds.flatMap((id) => byId.get(id) ?? []).map((page) => ({ page, dir, parentLink: null }));
     })
     .reverse();
@@ -47,10 +53,12 @@ export function placePages(pages: readonly ExportPage[], roots: readonly ExportR
     const { page, dir, parentLink } = step;
     const inside = children.get(page.id) ?? [];
     const onlyInCsv = page.kind === "row" && !page.hasBody && inside.length === 0;
-    const base = onlyInCsv ? null : posix.join(dir, claimsIn(dir)(safeName(page.title), ["", ".md", ".csv"]));
+    const nests = inside.length > 0 && MAX_DIR - dir.length >= MIN_FOLDER_ROOM;
+    const maxLength = (nests ? MAX_DIR : MAX_PATH) - dir.length - NAME_EXTRAS;
+    const base = onlyInCsv ? null : posix.join(dir, claimsIn(dir)(safeName(page.title, { maxLength }), ["", ".md", ".csv"]));
     const item = withPaths(page, base, parentLink);
     out.push(item);
-    const childDir = base === null || Buffer.byteLength(base) > MAX_DIR_BYTES ? dir : base;
+    const childDir = base !== null && nests ? base : dir;
     stack.push(...inside.map((child) => ({ page: child, dir: childDir, parentLink: item.linkPath })).reverse());
   }
   return out;

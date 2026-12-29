@@ -9,9 +9,9 @@ const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
 const UNSAFE = /[<>:"/\\|?*\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]+/g;
 
 /** A title as one file or folder name that macOS, Windows and Linux all accept. */
-export function safeName(title: string, fallback = UNTITLED): string {
+export function safeName(title: string, { fallback = UNTITLED, maxLength = MAX_NAME_BYTES } = {}): string {
   const clean = title.normalize("NFC").replace(UNSAFE, "-").replace(/\s+/g, " ").replace(/^[. ]+/, "");
-  const name = trimEnd(clip(clean));
+  const name = trimEnd(clip(clean, maxLength));
   // A title of slashes only says nothing.
   if (/^-*$/.test(name)) return fallback;
   return RESERVED.test(name) ? `_${name}` : name;
@@ -21,8 +21,8 @@ export function safeName(title: string, fallback = UNTITLED): string {
 export function safeFileName(name: string): { stem: string; extension: string } {
   const dot = name.lastIndexOf(".");
   const extension = dot > 0 ? name.slice(dot) : "";
-  if (extension.length > MAX_EXTENSION || !/^\.[\p{L}\p{N}_-]+$/u.test(extension)) return { stem: safeName(name, "file"), extension: "" };
-  return { stem: safeName(name.slice(0, dot), "file"), extension };
+  if (extension.length > MAX_EXTENSION || !/^\.[\p{L}\p{N}_-]+$/u.test(extension)) return { stem: safeName(name, { fallback: "file" }), extension: "" };
+  return { stem: safeName(name.slice(0, dot), { fallback: "file" }), extension };
 }
 
 export type ClaimName = (stem: string, extensions: readonly string[]) => string;
@@ -54,13 +54,13 @@ const trimEnd = (name: string): string => name.replace(/[. ]+$/, "");
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /** Cuts between whole characters, so an emoji is never split. */
-function clip(name: string): string {
-  if (Buffer.byteLength(name) <= MAX_NAME_BYTES) return name;
+function clip(name: string, maxLength: number): string {
+  if (Buffer.byteLength(name) <= MAX_NAME_BYTES && name.length <= maxLength) return name;
   let out = "";
   let bytes = 0;
   for (const { segment } of graphemes.segment(name)) {
     bytes += Buffer.byteLength(segment);
-    if (bytes > MAX_NAME_BYTES) break;
+    if (bytes > MAX_NAME_BYTES || out.length + segment.length > maxLength) break;
     out += segment;
   }
   return out;
