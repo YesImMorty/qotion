@@ -270,6 +270,46 @@ describe("wipe", () => {
   });
 });
 
+describe("copies of a page left by other versions of the editor", () => {
+  const holdOpen = (name: string): Promise<IDBDatabase> =>
+    new Promise((resolve) => {
+      const req = indexedDB.open(name, 1);
+      req.onsuccess = () => resolve(req.result);
+    });
+  const copiesOf = (pageId: string): string[] => [`tn:v1:${USER_A}:${pageId}`, docName(USER_A, pageId), `tn:v1:${USER_A}:${pageId}:s999`];
+
+  async function leavePage(pageId: string, workspaceId: WorkspaceId): Promise<void> {
+    for (const name of copiesOf(pageId)) (await holdOpen(name)).close();
+    const row = { v: 1 as const, docName: docName(USER_A, pageId), workspaceId, pending: false, updatedAt: "2026-12-09T10:00:00.000Z" };
+    await (await openUserDb(USER_A)).put("docs", row, pageId);
+  }
+  const names = async (): Promise<(string | undefined)[]> => (await indexedDB.databases()).map((d) => d.name);
+
+  it("wipeWorkspace deletes every copy, not only the one named in the row, and leaves other workspaces alone", async () => {
+    await leavePage("p1", W1);
+    await leavePage("p2", W2);
+    await wipeWorkspace(USER_A, W1);
+    expect((await names()).sort()).toEqual([userDbName(USER_A), ...copiesOf("p2")].sort());
+  });
+
+  it("wipeUser deletes every copy", async () => {
+    await leavePage("p1", W1);
+    await wipeUser(USER_A);
+    expect(await names()).toEqual([]);
+  });
+
+  it("a copy held open by an old tab goes when that tab closes, and is not deleted again at the next start", async () => {
+    await leavePage("p1", W1);
+    const old = copiesOf("p1")[0]!;
+    const oldTab = await holdOpen(old);
+    await wipeWorkspace(USER_A, W1, { blockedTimeoutMs: 10, logger: { error: vi.fn() } });
+    expect(JSON.parse(localStorage.getItem(PENDING_WIPE_KEY) ?? "[]")).toEqual([old]);
+    oldTab.close();
+    await vi.waitFor(async () => expect(await names()).toEqual([userDbName(USER_A)]));
+    expect(localStorage.getItem(PENDING_WIPE_KEY)).toBeNull();
+  });
+});
+
 describe("wipeUser localStorage keys", () => {
   it("removes every tn:v1 key of that user, known or not, and keeps the other user's", async () => {
     const keysOf = (user: UserId): string[] => [

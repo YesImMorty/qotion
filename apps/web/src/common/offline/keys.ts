@@ -10,8 +10,17 @@ export const userDbName = (userId: UserId): string => `tn:v1:${userId}`;
  */
 export const docName = (userId: UserId, pageId: string): string => `tn:v1:${userId}:${pageId}:s${DOC_SCHEMA_VERSION}`;
 
-/** The doc schema version of a `docName`; names had none up to version 5. */
-export const docNameVersion = (name: string): number => Number(/:s(\d+)$/.exec(name)?.[1] ?? 5);
+/** Up to this doc schema version names carried none. */
+const LAST_UNNAMED_VERSION = 5;
+
+/** Every name `docName` has had for a page up to this version, the current one last. */
+export function docNames(userId: UserId, pageId: string): string[] {
+  const versions = Array.from({ length: DOC_SCHEMA_VERSION - LAST_UNNAMED_VERSION }, (_, i) => LAST_UNNAMED_VERSION + 1 + i);
+  return [`tn:v1:${userId}:${pageId}`, ...versions.map((version) => `tn:v1:${userId}:${pageId}:s${version}`)];
+}
+
+/** The doc schema version of a `docName`. */
+export const docNameVersion = (name: string): number => Number(/:s(\d+)$/.exec(name)?.[1] ?? LAST_UNNAMED_VERSION);
 
 const WORKSPACE_PATH = /^\/api\/v1\/workspaces\/([^/?#]+)(?:[/?#]|$)/;
 

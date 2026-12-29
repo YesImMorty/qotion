@@ -1,9 +1,9 @@
 import type { UserId } from "@tn/core/contracts";
 import { z } from "zod";
 import { removeOfflineAccount } from "./accounts.ts";
-import { closeUserResources, DocRow, getUserDb, markUserWiped, USER_STORES } from "./db.ts";
+import { closeUserResources, getUserDb, markUserWiped, USER_STORES } from "./db.ts";
 import { clearUserPending } from "./pending.ts";
-import { userDbName } from "./keys.ts";
+import { docNames, userDbName } from "./keys.ts";
 import { unlockUser } from "./sessionLock.ts";
 
 export const PENDING_WIPE_KEY = "tn:v1:pending-wipe";
@@ -93,13 +93,16 @@ function deleteDbWithTimeout(dbName: string, options: WipeOptions): Promise<bool
       if (settled) return;
       settled = true;
       if (timerId !== null) clearTimeout(timerId);
-      if (deleted) clearPendingWipe(storage, dbName);
-      else recordPendingWipe(storage, dbName);
+      if (!deleted) recordPendingWipe(storage, dbName);
       resolve(deleted);
     };
 
     const req = idb.deleteDatabase(dbName);
-    req.onsuccess = () => finish(true);
+    req.onsuccess = () => {
+      // Also when it comes after the timeout, or the next start would delete a copy made since.
+      clearPendingWipe(storage, dbName);
+      finish(true);
+    };
     req.onerror = () => {
       logger.error(`Failed to delete IndexedDB database "${dbName}"`, req.error);
       finish(false);
@@ -182,12 +185,8 @@ export async function wipeWorkspace(
   options: WipeOptions = {},
 ): Promise<void> {
   const db = await getUserDb(userId);
-  const rawDocs = await db.getAllFromIndex("docs", "byWorkspace", workspaceId);
-  const docDbNames: string[] = [];
-  for (const raw of rawDocs) {
-    const parsed = DocRow.safeParse(raw);
-    if (parsed.success) docDbNames.push(parsed.data.docName);
-  }
+  const pageIds = await db.getAllKeysFromIndex("docs", "byWorkspace", workspaceId);
+  const docDbNames = await listPageDbNames(userId, pageIds, options.idb ?? defaultIdb());
 
   const tx = db.transaction([...USER_STORES], "readwrite");
   for (const storeName of USER_STORES) {
@@ -202,6 +201,14 @@ export async function wipeWorkspace(
   for (const docDb of docDbNames) {
     await deleteDbWithTimeout(docDb, options);
   }
+}
+
+/** Every database that may hold one of the pages: any schema version's, whichever one the page's row names. */
+async function listPageDbNames(userId: UserId, pageIds: readonly string[], idb: IDBFactory | null): Promise<Set<string>> {
+  const newer = (await listUserDocDbNames(userId, idb)).filter((name) =>
+    pageIds.some((pageId) => name.startsWith(`${userDbName(userId)}:${pageId}:s`)),
+  );
+  return new Set([...pageIds.flatMap((pageId) => docNames(userId, pageId)), ...newer]);
 }
 
 /** Retries any IndexedDB deletions that were previously blocked (called at boot). */
