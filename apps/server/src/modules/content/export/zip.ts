@@ -19,7 +19,7 @@ const MODE = 0o100644;
 const MAX_ENTRIES = 0xffff;
 const MAX_OFFSET = 0xffffffff;
 
-type Written = { name: Buffer; crc: number; size: number; packed: number; offset: number };
+type Written = { name: string; crc: number; size: number; packed: number; offset: number };
 
 /** Writes a ZIP as its entries are read, one at a time, so nothing is held but the list of names. */
 export async function* zipStream(entries: AsyncIterable<ZipEntry>, options: ZipOptions): AsyncGenerator<Buffer> {
@@ -28,7 +28,7 @@ export async function* zipStream(entries: AsyncIterable<ZipEntry>, options: ZipO
   let offset = 0;
   let total = 0;
   for await (const entry of entries) {
-    const item: Written = { name: Buffer.from(entry.name), crc: 0, size: 0, packed: 0, offset };
+    const item: Written = { name: entry.name, crc: 0, size: 0, packed: 0, offset };
     const header = localHeader(item.name, stamp);
     yield header;
     for await (const chunk of deflated(entry.data, (raw) => {
@@ -80,7 +80,8 @@ function dosTime(at: Date): DosTime {
   };
 }
 
-function localHeader(name: Buffer, stamp: DosTime): Buffer {
+function localHeader(entryName: string, stamp: DosTime): Buffer {
+  const name = Buffer.from(entryName);
   const h = Buffer.alloc(30);
   h.writeUInt32LE(0x04034b50, 0);
   h.writeUInt16LE(VERSION, 4);
@@ -101,7 +102,8 @@ function dataDescriptor({ crc, packed, size }: Written): Buffer {
   return h;
 }
 
-function centralHeader({ name, crc, packed, size, offset }: Written, stamp: DosTime): Buffer {
+function centralHeader({ name: entryName, crc, packed, size, offset }: Written, stamp: DosTime): Buffer {
+  const name = Buffer.from(entryName);
   const h = Buffer.alloc(46);
   h.writeUInt32LE(0x02014b50, 0);
   h.writeUInt16LE(MADE_BY, 4);
