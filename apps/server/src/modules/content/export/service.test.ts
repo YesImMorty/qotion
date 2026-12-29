@@ -354,4 +354,14 @@ describe("export limits", () => {
       await small.close();
     }
   });
+
+  it("leaves room for the text next to files that just fit", async () => {
+    const root = await newPage("Full");
+    const file = await newFile(root, "a.bin", "x".repeat(1_000));
+    await writeBody(db, root, [says("text"), { type: "file", props: { url: `/api/v1/files/${file}`, name: "a.bin" } }]);
+    const tight = await createTestExports(db, { maxPages: 10, maxFiles: 10, maxBytes: 1_000 });
+    vi.spyOn(tight.files.service, "openContent").mockResolvedValueOnce({ stream: Readable.from([Buffer.alloc(1_000)]), size: 1_000 });
+    expect(Object.keys(await unpack(tight.service.page(owner(), { pageId: root })))).toEqual(["Full.md", "files/a.bin"]);
+    await tight.close();
+  });
 });
