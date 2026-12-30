@@ -1,19 +1,12 @@
-import {
-  ACCOUNT_HEADER,
-  ApiError as ApiErrorSchema,
-  IF_MATCH_HEADER,
-  MUTATION_HEADER,
-  USER_HEADER,
-  type UserId,
-} from "@tn/core/contracts";
+import type { UserId } from "@tn/core/contracts";
 import { resolveOfflineUserId, saveOfflineAccounts } from "../offline/accounts.ts";
 import { OFFLINE_NOT_CACHED, OfflineError } from "../offline/errors.ts";
-import { lockUser } from "../offline/sessionLock.ts";
 import type { AccountDirectory } from "./accounts.ts";
+import { performDownload, type DownloadedFile } from "./download.ts";
 import { ApiError, isNavigatorOffline, isNetworkFailure } from "./errors.ts";
-import { reportingFetch } from "./reportingFetch.ts";
-import { validationMessage } from "./validation.ts";
 import type { ReadCache } from "./read-cache.ts";
+import { reportingFetch } from "./reportingFetch.ts";
+import { buildHeaders, executeWithRetry, parseErrorResponse, type ApiClientOptions } from "./request.ts";
 
 export { probeWorkspaceAccess, type ProbeWorkspaceAccessDeps } from "../offline/revocation.ts";
 
@@ -45,13 +38,6 @@ export interface GetOptions {
   fresh?: boolean;
 }
 
-export interface ApiClientOptions {
-  fetch: typeof globalThis.fetch;
-  accounts: AccountDirectory;
-  onAccountMoved?: (from: number, to: number) => void;
-  onAccountLost?: (userId: UserId) => void;
-}
-
 export interface ApiClient {
   get<T>(path: string, schema: ResponseSchema<T>, opts: GetOptions): Promise<T>;
   /** A GET on a public route: no account pin headers (e.g. `/api/v1/meta`). */
@@ -68,44 +54,6 @@ export interface ApiClient {
   /** A GET whose answer is a file; never kept for offline use. */
   download(path: string, opts: { account: number; userId: UserId }): Promise<DownloadedFile>;
   setReadCache(cache: ReadCache | null): void;
-}
-
-export interface DownloadedFile {
-  blob: Blob;
-  /** From `Content-Disposition`; null when the server gave none. */
-  fileName: string | null;
-}
-
-function buildHeaders(params: {
-  account: number | null;
-  userId: UserId | null;
-  clientMutationId?: string;
-  ifMatch?: number;
-  hasBody: boolean;
-}): Headers {
-  const headers = new Headers();
-  if (params.account !== null) headers.set(ACCOUNT_HEADER, String(params.account));
-  if (params.userId !== null) headers.set(USER_HEADER, params.userId);
-  if (params.clientMutationId !== undefined) headers.set(MUTATION_HEADER, params.clientMutationId);
-  if (params.ifMatch !== undefined) headers.set(IF_MATCH_HEADER, String(params.ifMatch));
-  if (params.hasBody) headers.set("content-type", "application/json");
-  return headers;
-}
-
-async function parseErrorResponse(res: Response): Promise<ApiError> {
-  try {
-    const raw: unknown = await res.json();
-    const parsed = ApiErrorSchema.safeParse(raw);
-    if (parsed.success) {
-      const { code, message, requestId, details } = parsed.data.error;
-      // The server's text for this code ("Invalid request") says nothing to a user.
-      const text = code === "VALIDATION_FAILED" ? validationMessage(details) : message;
-      return new ApiError(code, text, { status: res.status, requestId, details });
-    }
-  } catch {
-    // Non-JSON error body; fall back to HTTP status text.
-  }
-  return new ApiError("HTTP_ERROR", res.statusText || `HTTP ${res.status}`, { status: res.status });
 }
 
 async function resolvePinnedUser(
@@ -127,45 +75,6 @@ async function resolvePinnedUser(
     }
     throw err;
   }
-}
-
-async function throwApiError(res: Response, userId: UserId | null): Promise<never> {
-  const apiErr = await parseErrorResponse(res);
-  if (res.status === 401 && apiErr.code === "ACCOUNT_NOT_SIGNED_IN" && userId !== null) {
-    lockUser(userId);
-  }
-  throw apiErr;
-}
-
-async function executeWithRetry<T>(
-  opts: ApiClientOptions,
-  params: {
-    account: number;
-    userId: UserId | null;
-    run: (account: number, userId: UserId | null) => Promise<Response>;
-    onSuccess: (res: Response, userId: UserId | null) => Promise<T>;
-  },
-): Promise<T> {
-  const res = await params.run(params.account, params.userId);
-  if (res.ok) return params.onSuccess(res, params.userId);
-  const apiErr = await parseErrorResponse(res);
-  if (res.status === 401 && apiErr.code === "ACCOUNT_NOT_SIGNED_IN" && params.userId !== null) {
-    lockUser(params.userId);
-    throw apiErr;
-  }
-  if (res.status === 409 && apiErr.code === "ACCOUNT_MISMATCH" && params.userId !== null) {
-    saveOfflineAccounts(await opts.accounts.refresh());
-    const movedTo = opts.accounts.indexFor(params.userId);
-    if (movedTo === null) {
-      opts.onAccountLost?.(params.userId);
-      throw apiErr;
-    }
-    opts.onAccountMoved?.(params.account, movedTo);
-    const retryRes = await params.run(movedTo, params.userId);
-    if (retryRes.ok) return params.onSuccess(retryRes, params.userId);
-    return throwApiError(retryRes, params.userId);
-  }
-  throw apiErr;
 }
 
 async function readFromCacheOrThrow<T>(
@@ -260,31 +169,6 @@ async function performSend<T>(
     if (err instanceof TypeError) {
       throw new ApiError("NETWORK", err.message, { status: 0 });
     }
-    throw err;
-  }
-}
-
-async function performDownload(
-  opts: ApiClientOptions,
-  req: { path: string; account: number; userId: UserId },
-): Promise<DownloadedFile> {
-  try {
-    return await executeWithRetry(opts, {
-      account: req.account,
-      userId: req.userId,
-      run: (acct, uid) =>
-        opts.fetch(req.path, {
-          method: "GET",
-          credentials: "same-origin",
-          headers: buildHeaders({ account: acct, userId: uid, hasBody: false }),
-        }),
-      onSuccess: async (res) => {
-        const encoded = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
-        return { blob: await res.blob(), fileName: encoded === undefined ? null : decodeURIComponent(encoded) };
-      },
-    });
-  } catch (err) {
-    if (err instanceof TypeError) throw new ApiError("NETWORK", err.message, { status: 0 });
     throw err;
   }
 }
