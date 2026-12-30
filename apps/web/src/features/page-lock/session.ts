@@ -31,6 +31,8 @@ export function createLockedSession(ref: LockRef, deps: SessionDeps): LockedSess
       const doc = new Y.Doc();
       Y.applyUpdate(doc, state, REMOTE);
       show(s, { ...lock, doc });
+      s.hasLocalEdits = false;
+      void noticeLocalEdits(s);
     },
     flush: () => flush(s),
     async lockNow() {
@@ -83,12 +85,16 @@ function viewOf(s: SessionState): LockedView {
   return { status: "open", doc: s.open.doc, save: state, problem: s.problem, frozen: s.frozen };
 }
 
-/** Finds out whether the copy of this browser may go now, or has to wait for the password */
+/** Finds out whether the copy of this browser may go now, or has to wait for the password. A tab that just locked the page has it open already */
 async function noticeLocalEdits(s: SessionState): Promise<void> {
   try {
-    s.hasLocalEdits = await s.deps.copies.hasUnsent(s.ref);
-    if (s.hasLocalEdits) s.publish();
-    else await s.deps.copies.drop(s.ref);
+    const unsent = await s.deps.copies.hasUnsent(s.ref);
+    if (unsent && s.open !== null) await s.deps.copies.mergeInto(s.ref, s.open.doc);
+    // Set only now, as the next save drops the copy
+    s.hasLocalEdits = unsent;
+    if (!unsent) await s.deps.copies.drop(s.ref);
+    else if (s.open !== null) markDirty(s);
+    s.publish();
   } catch (err) {
     console.error("local copy of a locked page", err);
   }
@@ -112,7 +118,9 @@ async function unlock(s: SessionState, password: string): Promise<void> {
   s.hasLocalEdits &&= changed;
   s.carry = null;
   show(s, { pageKey, key: envelope.key, doc, revision });
-  if (changed) markDirty(s);
+  if (!changed) return;
+  markDirty(s);
+  s.publish();
 }
 
 /** Edits this tab locked away are under the password of that time, which may not be the page's any more */

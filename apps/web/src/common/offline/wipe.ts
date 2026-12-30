@@ -3,7 +3,7 @@ import { z } from "zod";
 import { removeOfflineAccount } from "./accounts.ts";
 import { closeUserResources, getUserDb, markUserWiped, USER_STORES } from "./db.ts";
 import { clearUserPending } from "./pending.ts";
-import { docName, docNames, userDbName } from "./keys.ts";
+import { docNames, userDbName } from "./keys.ts";
 import { unlockUser } from "./sessionLock.ts";
 
 export const PENDING_WIPE_KEY = "tn:v1:pending-wipe";
@@ -122,7 +122,8 @@ function deleteDbWithTimeout(dbName: string, options: WipeOptions): Promise<bool
   });
 }
 
-async function listUserDocDbNames(userId: UserId, idb: IDBFactory | null): Promise<string[]> {
+/** Names of every page copy of the user that is present; none where the browser cannot list databases. */
+export async function listUserDocDbNames(userId: UserId, idb: IDBFactory | null = defaultIdb()): Promise<string[]> {
   if (idb === null || typeof idb.databases !== "function") return [];
   const prefix = `${userDbName(userId)}:`;
   const all = await idb.databases();
@@ -211,10 +212,10 @@ async function listPageDbNames(userId: UserId, pageIds: readonly string[], idb: 
   return new Set([...pageIds.flatMap((pageId) => docNames(userId, pageId)), ...newer]);
 }
 
-/** Deletes this browser's copy of one page body, with its row in the registry */
+/** Deletes every copy this browser has of one page body. Its row goes last: a wipe cut short is then found again */
 export async function wipeDoc(userId: UserId, pageId: string, options: WipeOptions = {}): Promise<void> {
+  for (const name of await listPageDbNames(userId, [pageId], options.idb ?? defaultIdb())) await deleteDbWithTimeout(name, options);
   await (await getUserDb(userId)).delete("docs", pageId);
-  await deleteDbWithTimeout(docName(userId, pageId), options);
 }
 
 /** Retries any IndexedDB deletions that were previously blocked (called at boot). */

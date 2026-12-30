@@ -1,8 +1,9 @@
 // A page body this browser kept for offline editing, once the page turns out to be locked: it must not stay readable here
 import type { PageId, UserId } from "@tn/core/contracts";
 import { DocRow, getUserDb } from "./db.ts";
+import { userDbName } from "./keys.ts";
 import { isDocPending, setDocPending } from "./pending.ts";
-import { wipeDoc } from "./wipe.ts";
+import { listUserDocDbNames, wipeDoc } from "./wipe.ts";
 
 const EDITOR_CLOSE_MS = 3_000;
 
@@ -23,9 +24,11 @@ export async function dropCopy(userId: UserId, pageId: PageId): Promise<void> {
 /** Drops the copies of pages that are locked, except where they hold unsent edits */
 export async function dropLockedCopies(userId: UserId, pageIds: readonly PageId[]): Promise<void> {
   if (pageIds.length === 0 || typeof indexedDB === "undefined") return;
-  const stored = new Set(await (await getUserDb(userId)).getAllKeys("docs"));
+  const rows = new Set(await (await getUserDb(userId)).getAllKeys("docs"));
+  const names = await listUserDocDbNames(userId);
   for (const pageId of pageIds) {
-    if (stored.has(pageId) && !(await hasUnsentEdits(userId, pageId))) await dropCopy(userId, pageId);
+    const kept = rows.has(pageId) || names.some((name) => name.startsWith(`${userDbName(userId)}:${pageId}`));
+    if (kept && !(await hasUnsentEdits(userId, pageId))) await dropCopy(userId, pageId);
   }
 }
 

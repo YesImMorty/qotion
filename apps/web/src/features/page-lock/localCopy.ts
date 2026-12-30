@@ -1,7 +1,9 @@
+import { DOC_SCHEMA_VERSION } from "@tn/core/contracts";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
-import { getUserDb, type DocRow } from "../../common/offline/db.ts";
-import { docName } from "../../common/offline/keys.ts";
+import { readUpdates } from "../../common/offline/docCopies.ts";
+import { DocRow, getUserDb } from "../../common/offline/db.ts";
+import { docName, docNames, docNameVersion } from "../../common/offline/keys.ts";
 import { dropCopy, hasUnsentEdits } from "../../common/offline/lockedDocs.ts";
 import { setDocPending } from "../../common/offline/pending.ts";
 import type { LockRef } from "./api.ts";
@@ -11,32 +13,39 @@ type Of = Pick<LockRef, "userId" | "pageId">;
 export interface LocalCopy {
   /** Whether it holds edits that never reached the server */
   hasUnsent(of: Of): Promise<boolean>;
+  /** With the copies older editors left. Rejects unless all of them were read, as they are dropped afterwards */
   mergeInto(of: Of, doc: Y.Doc): Promise<void>;
   drop(of: Of): Promise<void>;
   /** Leaves the document for the normal editor, which sends it */
   keepAsUnsent(ref: LockRef, doc: Y.Doc): Promise<void>;
 }
 
-async function withCopy({ userId, pageId }: Of, doc: Y.Doc): Promise<void> {
-  const persistence = new IndexeddbPersistence(docName(userId, pageId), doc);
-  await persistence.whenSynced;
-  await persistence.destroy();
-}
+export const NEWER_EDITOR = "This page was edited with a newer version of the app. Reload to go on.";
+const UNREADABLE = "Edits kept in this browser could not be read. Reload and try again.";
 
 export const localCopy: LocalCopy = {
   hasUnsent: ({ userId, pageId }) => hasUnsentEdits(userId, pageId),
-  async mergeInto(of, doc) {
-    const stored = new Y.Doc();
-    await withCopy(of, stored);
-    Y.applyUpdate(doc, Y.encodeStateAsUpdate(stored));
-    stored.destroy();
+  async mergeInto({ userId, pageId }, doc) {
+    const row = DocRow.safeParse(await (await getUserDb(userId)).get("docs", pageId));
+    // This editor would delete the blocks it does not know
+    if (row.success && row.data.pending && docNameVersion(row.data.docName) > DOC_SCHEMA_VERSION) throw new Error(NEWER_EDITOR);
+    const updates: Uint8Array[] = [];
+    try {
+      // Oldest first, one by one: the replay may be moving them to the newest right now
+      for (const name of docNames(userId, pageId)) updates.push(...(await readUpdates(name)));
+    } catch (cause) {
+      throw new Error(UNREADABLE, { cause });
+    }
+    if (updates.length > 0) Y.applyUpdate(doc, Y.mergeUpdates(updates));
   },
   drop: ({ userId, pageId }) => dropCopy(userId, pageId),
   async keepAsUnsent({ userId, pageId, workspaceId }, doc) {
     const row: DocRow = { v: 1, docName: docName(userId, pageId), workspaceId, pending: true, updatedAt: new Date().toISOString() };
     // Marked first: a tab that closes in between then sends too much, never too little
     await (await getUserDb(userId)).put("docs", row, pageId);
-    await withCopy({ userId, pageId }, doc);
+    const persistence = new IndexeddbPersistence(docName(userId, pageId), doc);
+    await persistence.whenSynced;
+    await persistence.destroy();
     setDocPending(userId, pageId, true);
   },
 };

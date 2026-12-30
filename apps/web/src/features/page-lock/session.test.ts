@@ -116,10 +116,37 @@ describe("a locked page in one tab", () => {
     await vi.waitFor(() => expect(session.get()).toEqual({ status: "locked", unsaved: true }), soon);
     server.offline = false;
     await session.unlock(PASSWORD);
+    expect(session.get()).toMatchObject({ save: "saving" });
     expect(copy.kept.dropped).toBe(false);
     await session.flush();
     expect(copy.kept.dropped).toBe(true);
     expect(await stored(api)).toBe("one offline");
+  });
+
+  it("adds unsent edits of this browser when the page was locked right here", async () => {
+    const { server, api } = createTestServer();
+    const doc = docWith("one");
+    const offline = new Y.Doc();
+    Y.applyUpdate(offline, Y.encodeStateAsUpdate(doc));
+    offline.getText("t").insert(3, " from an old tab");
+    const copy = createTestCopy(offline);
+    const session = tab(api, copy);
+    session.start(await server.lock(PASSWORD, doc));
+    type(session, "!");
+    await vi.waitFor(() => expect(copy.kept.dropped).toBe(true), soon);
+    expect(await stored(api)).toContain(" from an old tab");
+  });
+
+  it("stays locked, and keeps the copy, when its unsent edits cannot be read", async () => {
+    const { api } = await lockedPage();
+    const copy = createTestCopy(docWith("unsent"));
+    copy.copies.mergeInto = async () => {
+      throw new Error("could not be read");
+    };
+    const session = tab(api, copy);
+    await expect(session.unlock(PASSWORD)).rejects.toThrow("could not be read");
+    expect(session.get()).toEqual({ status: "locked", unsaved: true });
+    expect(copy.kept.dropped).toBe(false);
   });
 
   it("drops a copy without unsent edits at once", async () => {

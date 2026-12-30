@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { ApiError } from "../../common/api/index.ts";
 import { setDocPending } from "../../common/offline/pending.ts";
 import { openBody, sealBody } from "./crypto.ts";
+import { NEWER_EDITOR } from "./localCopy.ts";
 import type { OpenLock, SessionState } from "./sessionTypes.ts";
 
 /** Marks changes that came from the server, which are not edits to save */
@@ -12,7 +13,6 @@ const CONFLICTS_MAX = 8;
 const RETRY_MAX_MS = 30_000;
 
 export const TOO_LARGE = "This page is too large to save. Remove some of it to keep editing.";
-export const NEWER_EDITOR = "This page was edited with a newer version of the app. Reload to go on.";
 export const NOT_SAVED = "Your last edits are not saved yet. Trying again…";
 
 export const codeOf = (err: unknown): string | null => (err instanceof ApiError ? err.code : null);
@@ -97,8 +97,8 @@ async function send(s: SessionState, open: OpenLock): Promise<void> {
 async function saved(s: SessionState): Promise<void> {
   s.failures = 0;
   s.problem = null;
-  if (s.hasLocalEdits) {
-    // They are on the server now, so the readable copy can go
+  // They are on the server now, so the readable copy can go. Not while something is unsaved: that may be them
+  if (s.hasLocalEdits && !s.dirty) {
     s.hasLocalEdits = false;
     await s.deps.copies.drop(s.ref).catch(() => undefined);
   }

@@ -40,7 +40,7 @@ async function append(page: Page, text: string): Promise<void> {
 
 /** Names of the IndexedDB databases that hold a copy of the page */
 const copiesOf = (page: Page, pageId: string): Promise<string[]> =>
-  page.evaluate(async (id) => (await indexedDB.databases()).flatMap(({ name }) => (name?.endsWith(id) === true ? [name] : [])), pageId);
+  page.evaluate(async (id) => (await indexedDB.databases()).flatMap(({ name }) => (name?.includes(id) === true ? [name] : [])), pageId);
 
 test("lock, reload, unlock, edit in two tabs, change the password, remove the lock", async ({ page, context }) => {
   const t = await team(context, "c219a");
