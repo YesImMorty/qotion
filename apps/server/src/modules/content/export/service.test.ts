@@ -123,6 +123,20 @@ describe("a page export", () => {
     expect(Object.keys(files)).toHaveLength(5);
   });
 
+  it("links videos and audio clips like other files", async () => {
+    const root = await newPage("Talk");
+    const video = await newFile(root, "clip.mp4", "video bytes");
+    const audio = await newFile(root, "interview.mp3", "audio bytes");
+    await writeBody(db, root, [
+      { type: "video", props: { url: `/api/v1/files/${video}`, name: "clip.mp4", caption: "Opening [take 2]" } },
+      { type: "audio", props: { url: `/api/v1/files/${audio}`, name: "interview.mp3" } },
+    ]);
+    const files = await exportPage(root);
+    expect(files["Talk.md"]).toBe("# Talk\n\n[Opening \\[take 2\\]](files/clip.mp4)\n\n[interview.mp3](files/interview.mp3)\n");
+    expect(files["files/clip.mp4"]).toBe("video bytes");
+    expect(files["files/interview.mp3"]).toBe("audio bytes");
+  });
+
   it("leaves out a file the reader may not have", async () => {
     const secret = await newPage("Vault", { teamId: world.privateTeamId });
     const file = await newFile(secret, "secret.png", "secret");

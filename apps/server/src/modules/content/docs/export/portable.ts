@@ -36,10 +36,7 @@ export async function toPortableBlocks(blocks: readonly ServerBlock[], links: Po
 
 async function portableBlock(block: ServerBlock, links: PortableLinks): Promise<ServerPartialBlock> {
   if (block.type === "image") return portableImage(block, links);
-  if (block.type === "file") {
-    const { url, name } = block.props;
-    return paragraph(linkOr(name || "File", await fileHref(url, links)));
-  }
+  if (block.type === "file" || block.type === "video" || block.type === "audio") return portableFile(block, links);
   if (block.type === "databaseView") {
     const id = CollectionId.safeParse(block.props.databaseId);
     const page = id.success ? await links.page(PageId.parse(id.data)) : null;
@@ -57,6 +54,13 @@ async function fileHref(url: string, links: PortableLinks): Promise<string | nul
   const fileId = fileIdFromUrl(url);
   if (fileId !== null) return links.file(fileId);
   return url === "" ? null : url;
+}
+
+const UNNAMED = { file: "File", video: "Video", audio: "Audio" } as const;
+
+async function portableFile(block: Extract<ServerBlock, { type: keyof typeof UNNAMED }>, links: PortableLinks): Promise<ServerPartialBlock> {
+  const caption = "caption" in block.props ? block.props.caption : "";
+  return paragraph(linkOr(caption || block.props.name || UNNAMED[block.type], await fileHref(block.props.url, links)));
 }
 
 /** The caption is the picture's text: the Markdown writer would turn it into an HTML figure. */
