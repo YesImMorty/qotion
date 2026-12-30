@@ -2,7 +2,7 @@
 import type { PageId, UserId } from "@tn/core/contracts";
 import { registerUserResource } from "../../common/offline/db.ts";
 import { isLocked, onLockChange } from "../../common/offline/sessionLock.ts";
-import { onSignedOut } from "../account/index.ts";
+import { accountStore, onSignedOut } from "../account/index.ts";
 import { pageLockApi, type LockRef } from "./api.ts";
 import { localCopy } from "./localCopy.ts";
 import { createLockedSession } from "./session.ts";
@@ -62,6 +62,11 @@ export function createLockStore(options: LockStoreOptions = {}): LockStore {
     };
     watchPage(on, { sessions, onActivity, checkIdle });
     onSignedOut(forget);
+    // Signing in with a passkey or switching accounts does not reload the tab
+    accountStore.subscribe(() => {
+      const { current } = accountStore.getState();
+      if (current !== null) lockWhere(({ ref }) => ref.userId !== current.user.userId);
+    });
     onLockChange(() => lockWhere(({ ref }) => isLocked(ref.userId)));
   };
 

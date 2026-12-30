@@ -1,6 +1,10 @@
+import { UserId } from "@tn/core/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { closeUserResources } from "../../common/offline/db.ts";
 import { getPending } from "../../common/offline/pending.ts";
+import { lockUser } from "../../common/offline/sessionLock.ts";
+import { accountStore } from "../account/index.ts";
 import { createLockedSession } from "./session.ts";
 import type { LockedSession } from "./sessionTypes.ts";
 import { createLockStore, IDLE_LOCK_MS } from "./store.ts";
@@ -235,27 +239,72 @@ describe("a locked page in two tabs", () => {
 });
 
 describe("the lock store", () => {
-  it("locks every page after a while without activity, and not before", async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** An unlocked page in a tab whose window only reports what the test tells it */
+  async function openStore() {
     const { api, lock } = await lockedPage();
-    let now = 0;
+    const clock = { now: 0 };
     const listeners = new Map<string, () => void>();
     let tick: () => void = () => undefined;
     const events = { addEventListener: (name: string, fn: () => void) => void listeners.set(name, fn) };
     const target = { ...events, document: { ...events, visibilityState: "visible" }, setInterval: (fn: () => void) => void (tick = fn) };
     const { copies } = createTestCopy();
-    const store = createLockStore({ api, copies, saveDelayMs: 5, retryDelayMs: 5, now: () => now, target: target as unknown as Window });
+    const store = createLockStore({ api, copies, saveDelayMs: 5, retryDelayMs: 5, now: () => clock.now, target: target as unknown as Window });
     const session = store.session(ref);
     open.push(session);
     session.start(lock);
+    return { store, session, clock, listeners, tick: () => tick() };
+  }
 
-    now = IDLE_LOCK_MS - 1;
+  it("locks every page after a while without activity, and not before", async () => {
+    const { store, session, clock, listeners, tick } = await openStore();
+    clock.now = IDLE_LOCK_MS - 1;
     listeners.get("keydown")?.();
-    now = 2 * IDLE_LOCK_MS - 2;
+    clock.now = 2 * IDLE_LOCK_MS - 2;
     tick();
     expect(session.get().status).toBe("open");
-    now += 1;
+    clock.now += 1;
     tick();
     await vi.waitFor(() => expect(session.get().status).toBe("locked"), soon);
     expect(store.find(ref.userId, ref.pageId)).toBe(session);
+  });
+
+  it("forgets the key and the text when the user signs out", async () => {
+    const { store, session } = await openStore();
+    await closeUserResources(ref.userId);
+    expect(session.get().status).toBe("locked");
+    expect(store.find(ref.userId, ref.pageId)).toBeUndefined();
+  });
+
+  it("locks the pages of a user whose session ended", async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) });
+    const { session } = await openStore();
+    lockUser(ref.userId, "ada@example.com");
+    await vi.waitFor(() => expect(session.get().status).toBe("locked"), soon);
+  });
+
+  it("locks the pages of the account that was left for another one", async () => {
+    const changed: Array<() => void> = [];
+    vi.spyOn(accountStore, "subscribe").mockImplementation((fn) => {
+      changed.push(fn);
+      return () => undefined;
+    });
+    const { session } = await openStore();
+    const current = (userId: string) => ({ index: 0, user: { index: 0, userId: UserId.parse(userId), name: "", email: "", image: null } });
+    const show = (state: ReturnType<typeof current> | null): void => {
+      vi.spyOn(accountStore, "getState").mockReturnValue({ ...accountStore.getState(), current: state });
+      for (const fn of changed) fn();
+    };
+    show(current(ref.userId));
+    // While the app loads the account again
+    show(null);
+    expect(session.get().status).toBe("open");
+    show(current("01950000-0000-7000-8000-000000000002"));
+    await vi.waitFor(() => expect(session.get().status).toBe("locked"), soon);
   });
 });
