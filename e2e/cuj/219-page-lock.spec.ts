@@ -7,6 +7,7 @@ test.setTimeout(180_000);
 
 const PASSWORD = "correct horse battery";
 const NEXT_PASSWORD = "staple the battery";
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const lockScreen = (page: Page) => page.getByText("This page is locked", { exact: true });
 const status = (page: Page) => page.locator(".lock-status__text");
@@ -17,11 +18,11 @@ async function menu(page: Page, item: string): Promise<void> {
   await page.getByRole("menuitem", { name: item }).click();
 }
 
-async function lock(page: Page): Promise<void> {
+async function lock(page: Page, password = PASSWORD): Promise<void> {
   await menu(page, "Lock with a password");
   const dialog = page.getByRole("dialog", { name: "Lock with a password" });
-  await dialog.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  await dialog.getByLabel("Repeat the password").fill(PASSWORD);
+  await dialog.getByLabel("Password", { exact: true }).fill(password);
+  await dialog.getByLabel("Repeat the password").fill(password);
   await dialog.getByRole("button", { name: "Lock page" }).click();
   await expect(status(page)).toContainText("Unlocked in this tab");
 }
@@ -36,6 +37,28 @@ async function append(page: Page, text: string): Promise<void> {
   await body(page).locator(".bn-inline-content").first().click();
   await page.keyboard.press("End");
   await page.keyboard.type(text);
+}
+
+async function removeLock(page: Page): Promise<void> {
+  await menu(page, "Remove lock");
+  await page.getByRole("dialog", { name: "Remove lock?" }).getByRole("button", { name: "Remove lock" }).click();
+  await expect(status(page)).toHaveCount(0);
+}
+
+/** Pastes or drops a file at the end of the body */
+async function give(page: Page, how: "paste" | "drop", name: string): Promise<void> {
+  const last = body(page).locator(".bn-block-outer").last();
+  await last.evaluate(
+    (el, { type, file }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([Uint8Array.from(atob(file.base64), (ch) => ch.charCodeAt(0))], file.name, { type: "image/png" }));
+      const { left, bottom } = el.getBoundingClientRect();
+      const init = { bubbles: true, cancelable: true };
+      const event = type === "paste" ? new ClipboardEvent("paste", { ...init, clipboardData: data }) : new DragEvent("drop", { ...init, dataTransfer: data, clientX: left + 40, clientY: bottom - 2 });
+      el.dispatchEvent(event);
+    },
+    { type: how, file: { name, base64: PIXEL } },
+  );
 }
 
 /** Names of the IndexedDB databases that hold a copy of the page */
@@ -136,4 +159,80 @@ test("a page with comments is not locked, and says what to remove", async ({ pag
   await expect(dialog.getByRole("alert")).toContainText("comments, including resolved ones");
   await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Lock page" })).toHaveCount(0);
+});
+
+test("a page with an uploaded image is not locked, and a locked page takes no file", async ({ page, context }) => {
+  const t = await team(context, "c219d");
+  await newPage(page, t, "Trip");
+  await page.keyboard.type("harbour");
+  await give(page, "paste", "harbour.png");
+  await expect(body(page).locator('[data-content-type="image"] img')).toBeVisible();
+  await menu(page, "Lock with a password");
+  const dialog = page.getByRole("dialog", { name: "Lock with a password" });
+  await expect(dialog.getByRole("alert")).toContainText("uploaded images and files");
+  await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await newPage(page, t, "Diary");
+  await page.keyboard.type("first line");
+  await lock(page);
+  const uploads: string[] = [];
+  page.on("request", (request) => request.method() !== "GET" && request.url().includes("/files") && uploads.push(request.url()));
+  for (const how of ["paste", "drop"] as const) {
+    await give(page, how, "secret.png");
+    await expect(page.getByText("Files can't be added to a locked page").first()).toBeVisible();
+  }
+  await body(page).locator(".bn-inline-content").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/image");
+  await page.getByRole("option", { name: /^Image/ }).click();
+  await expect(page.getByRole("tab", { name: "Embed" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Upload" })).toHaveCount(0);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  await expect(body(page).locator('[data-content-type="image"] img')).toHaveCount(0);
+  expect(uploads).toEqual([]);
+});
+
+test("a member who may not delete a shared page is not offered to lock it", async ({ page, context, browser }) => {
+  const t = await team(context, "c219e");
+  const pageId = await newPage(page, t, "Plan");
+  const bob = await openB(browser, t, pageId);
+  for (const [tab, count] of [[page, 1], [bob.page, 0]] as const) {
+    await tab.getByRole("button", { name: "Page actions" }).click();
+    await expect(tab.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
+    await expect(tab.getByRole("menuitem", { name: "Lock with a password" })).toHaveCount(count);
+  }
+  await bob.ctx.close();
+});
+
+test("edits put aside under an earlier lock ask for its password, or are discarded", async ({ page, context }) => {
+  const t = await team(context, "c219f");
+  await page.clock.install();
+  const pageId = await newPage(page, t, "Diary");
+  await page.keyboard.type("first line");
+  await lock(page);
+  await expect(status(page)).toContainText("Saved");
+  await page.route("**/lock/body", (route) => route.abort());
+  await append(page, " never sent");
+  await page.clock.fastForward("20:00");
+  await expect(lockScreen(page)).toBeVisible();
+
+  const second = await context.newPage();
+  await second.goto(urlOf(t, pageId));
+  await unlock(second, PASSWORD);
+  await removeLock(second);
+  await expect(page.getByText("The lock of this page was removed before they could be saved.")).toBeVisible();
+  await lock(second, NEXT_PASSWORD);
+
+  await page.unroute("**/lock/body");
+  await expect(lockScreen(page)).toBeVisible();
+  await unlock(page, "not the password");
+  await expect(page.getByRole("alert")).toHaveText("Wrong password.");
+  await unlock(page, NEXT_PASSWORD);
+  await expect(page.getByRole("alert")).toContainText("They need the earlier password");
+  await page.getByRole("button", { name: "Discard the edits and unlock" }).click();
+  await page.getByRole("dialog", { name: "Discard unsaved edits?" }).getByRole("button", { name: "Discard edits" }).click();
+  await expect(body(page)).toContainText("first line");
+  await expect(body(page)).not.toContainText("never sent");
 });
