@@ -20,7 +20,9 @@ worth that price. For them the server must not be able to read the body at all.
 - **Crypto is WebCrypto only.** Each lock has a random 256 bit data key. PBKDF2-SHA-256 with 600,000 iterations and a
   random salt makes a key from the password, and that key wraps the data key. HKDF makes one AES-256-GCM key per part from the
   data key. Every save has a new random 96 bit nonce. The authenticated data names the version, page, lock and part, so a
-  ciphertext moved to another page, lock or part does not open. Readers refuse fewer than 600,000 iterations.
+  ciphertext moved to another page, lock or part does not open. Two constants hold the count
+  for new locks and the lowest count accepted. Accepting a lower one than new locks use opens no downgrade: the browser
+  never takes a count for a new key from the server, and a stored key with a changed count does not open.
 - **`page_locks` replaces `page_docs`.** While a page is locked it has no `page_docs` row. The collab store, derive and
   every other writer need that row, so none of them can bring text back, whatever a client still sends. On top of that they check
   `pages.locked` and answer `PAGE_LOCKED`.

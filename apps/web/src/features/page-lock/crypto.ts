@@ -1,5 +1,6 @@
 // WebCrypto only: every lock has a random data key, the password wraps it, and each part has its own key made from it
 import {
+  PAGE_LOCK_ITERATIONS,
   PAGE_LOCK_MAX_ITERATIONS,
   PAGE_LOCK_MIN_ITERATIONS,
   PAGE_LOCK_VERSION,
@@ -141,7 +142,7 @@ interface Wrapping {
 async function wrap({ pageId, keyId, password, raw }: Wrapping): Promise<PageLockKey> {
   const salt = randomBytes(SALT_BYTES);
   const nonce = randomBytes(NONCE_BYTES);
-  const iterations = PAGE_LOCK_MIN_ITERATIONS;
+  const iterations = PAGE_LOCK_ITERATIONS;
   const wrapping = await passwordKey({ password, salt, iterations });
   const wrapped = await subtle().encrypt(gcm(nonce, { pageId, keyId, part: "key" }), wrapping, raw);
   return {

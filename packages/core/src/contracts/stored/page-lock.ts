@@ -3,7 +3,9 @@ import { z } from "zod";
 // A locked page's body, v1: encrypted in the browser. The server checks the shape and never sees a password or a data key
 
 export const PAGE_LOCK_VERSION = 1;
-/** Fewer iterations than this are refused by readers and writers alike */
+/** What new locks and new passwords use. Raise it freely: existing locks keep their own count */
+export const PAGE_LOCK_ITERATIONS = 600_000;
+/** The lowest count accepted. Locks made with it can't be opened once this is raised */
 export const PAGE_LOCK_MIN_ITERATIONS = 600_000;
 /** A stored value above this would only hang the browser that tries to unlock */
 export const PAGE_LOCK_MAX_ITERATIONS = 10_000_000;
