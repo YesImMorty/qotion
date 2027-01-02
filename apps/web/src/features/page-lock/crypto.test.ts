@@ -1,4 +1,4 @@
-import { pageLockContext, PageLockEnvelope, PageLockWriteSecret } from "@tn/core/contracts";
+import { pageLockBodyData, PageLockEnvelope, PageLockWriteSecret } from "@tn/core/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { fromBase64, toBase64 } from "./base64.ts";
 import { changePassword, createLock, openBody, openLock, sealBody, writeSecretOf } from "./crypto.ts";
@@ -12,13 +12,13 @@ const FIRST_VERSION = {
   v: 1,
   key: {
     v: 1,
-    keyId: "4388b1d4-d3b4-48f0-807d-80152effcb3a",
-    kdf: { name: "PBKDF2-SHA-256", iterations: 600000, salt: "mV8ZmbK4iR9wYB7yFI142A==" },
+    keyId: "8d67782f-be45-4092-8c40-e5ff34d1a56b",
+    kdf: { name: "PBKDF2-SHA-256", iterations: 600000, salt: "As9P/18or+JkCRgUzwbraQ==" },
     cipher: "AES-256-GCM",
-    nonce: "COggwl1hX6UZd2ue",
-    wrappedKey: "pY8K4nVnIog5ydrLhQ/mS+dL54YaSzt3KgbHdpr0R1zpRSS+6UdkacVvzyv+RlgX",
+    nonce: "QKyy5I6YPgzNHlMm",
+    wrappedKey: "vctvm6oDOYyDycTOf7g8ff5OStbzqcuOGZtnktLw6pKIyzRdEqptHIfs0VI/F6pQ",
   },
-  body: { schemaVersion: 5, nonce: "OR72JCAfyg8VVeJj", ciphertext: "9ppzl4ue0PAfvWa4kiyWOT8g9iEL7hyiH0Ic0/f2vZGNgn74" },
+  body: { schemaVersion: 5, nonce: "NU+yYX5szrL1iUY8", ciphertext: "G5SCDL+D4v5JcMGJoD5OXx8HjID/Sf10MWqfpq/LQOPpqHUQ" },
 };
 const text = (value: string): Uint8Array => new TextEncoder().encode(value);
 const read = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -50,13 +50,14 @@ describe("page lock crypto", () => {
     await expect(openLock({ pageId, password: "incorrect", key: envelope.key })).rejects.toMatchObject({ kind: "wrong-password" });
   });
 
-  it("refuses a changed key, nonce or ciphertext", async () => {
+  it("refuses a changed key, nonce, ciphertext or schema version", async () => {
     const { envelope, pageKey } = await lock();
     const { key, body } = envelope;
     await expect(openLock({ pageId, password, key: { ...key, wrappedKey: flip(key.wrappedKey) } })).rejects.toMatchObject({ kind: "wrong-password" });
     await expect(openBody(pageKey, { ...body, ciphertext: flip(body.ciphertext) })).rejects.toMatchObject({ kind: "damaged" });
     await expect(openBody(pageKey, { ...body, nonce: flip(body.nonce) })).rejects.toMatchObject({ kind: "damaged" });
     await expect(openBody(pageKey, { ...body, ciphertext: "not base64" })).rejects.toMatchObject({ kind: "damaged" });
+    await expect(openBody(pageKey, { ...body, schemaVersion: body.schemaVersion + 1 })).rejects.toMatchObject({ kind: "damaged" });
   });
 
   it("refuses the ciphertext of another page, and of another lock of the same page", async () => {
@@ -92,8 +93,7 @@ describe("page lock crypto", () => {
     expect(await writeSecretOf(await openLock({ pageId, password: "a new one", key }))).toBe(secret);
     expect(await writeSecretOf((await lock()).pageKey)).not.toBe(secret);
     const asKey = await crypto.subtle.importKey("raw", fromBase64(secret), "AES-GCM", false, ["decrypt"]);
-    const at = { ...pageKey, part: "body" as const };
-    const params = { name: "AES-GCM", iv: fromBase64(envelope.body.nonce), additionalData: text(pageLockContext(at)) as Uint8Array<ArrayBuffer> };
+    const params = { name: "AES-GCM", iv: fromBase64(envelope.body.nonce), additionalData: text(pageLockBodyData(pageKey, 5)) as Uint8Array<ArrayBuffer> };
     await expect(crypto.subtle.decrypt(params, asKey, fromBase64(envelope.body.ciphertext))).rejects.toThrow();
   });
 

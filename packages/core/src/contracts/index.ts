@@ -45,7 +45,7 @@ export { JOB_NAMES, JOB_PAYLOADS, type JobName, type JobPayload, isJobName, pars
 
 export { OptionColor } from "./stored/colors.ts";
 export { SafeUrl } from "./stored/url.ts";
-export { PAGE_LOCK_BODY_MAX_BYTES, PAGE_LOCK_BODY_MAX_CHARS, PAGE_LOCK_ITERATIONS, PAGE_LOCK_MAX_ITERATIONS, PAGE_LOCK_MIN_ITERATIONS, PAGE_LOCK_VERSION, PageLockBody, PageLockEnvelope, PageLockKey, PageLockWriteSecret, pageLockContext } from "./stored/page-lock.ts";
+export { PAGE_LOCK_BODY_MAX_BYTES, PAGE_LOCK_BODY_MAX_CHARS, PAGE_LOCK_ITERATIONS, PAGE_LOCK_MAX_ITERATIONS, PAGE_LOCK_MIN_ITERATIONS, PAGE_LOCK_VERSION, PageLockBody, PageLockEnvelope, PageLockKey, PageLockWriteSecret, pageLockBodyData, pageLockContext } from "./stored/page-lock.ts";
 export { PAGE_COVER_GALLERY_ID_MAX, PageCover, parsePageCover } from "./stored/page-cover.ts";
 export { CreateTemplateBody, DeleteTemplateResponse, ListTemplatesResponse, MoveTemplateBody, SetDefaultTemplateBody, TemplateSummary } from "./api/v1/templates.ts";
 export { ApplyPageTemplateBody, ListPageTemplatesQuery, ListPageTemplatesResponse, PageTemplate, PageTemplateBlock, PageTemplateId, PageTemplateLayout, type PageTemplateChip } from "./api/v1/page-templates.ts";

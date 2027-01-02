@@ -4,6 +4,7 @@ import {
   PAGE_LOCK_MAX_ITERATIONS,
   PAGE_LOCK_MIN_ITERATIONS,
   PAGE_LOCK_VERSION,
+  pageLockBodyData,
   pageLockContext,
   type PageLockBody,
   type PageLockEnvelope,
@@ -92,14 +93,17 @@ export async function changePassword(input: { pageId: string; password: string; 
 }
 
 export async function sealBody(pageKey: PageKey, { state, schemaVersion }: Body): Promise<PageLockBody> {
-  const { nonce, ciphertext } = await seal(pageKey, "body", new Uint8Array(state));
-  return { schemaVersion, nonce: toBase64(nonce), ciphertext: toBase64(ciphertext) };
+  const nonce = randomBytes(NONCE_BYTES);
+  const params = gcm(nonce, pageLockBodyData(pageKey, schemaVersion));
+  const ciphertext = await subtle().encrypt(params, await partKey(pageKey, "body"), new Uint8Array(state));
+  return { schemaVersion, nonce: toBase64(nonce), ciphertext: toBase64(new Uint8Array(ciphertext)) };
 }
 
-/** The Yjs state inside; `damaged` when the text was changed or belongs to another page or lock */
+/** The Yjs state inside; `damaged` when the text or its version was changed, or it belongs to another page or lock */
 export async function openBody(pageKey: PageKey, body: PageLockBody): Promise<Uint8Array> {
   try {
-    return await open(pageKey, "body", { nonce: fromBase64(body.nonce), ciphertext: fromBase64(body.ciphertext) });
+    const params = gcm(fromBase64(body.nonce), pageLockBodyData(pageKey, body.schemaVersion));
+    return new Uint8Array(await subtle().decrypt(params, await partKey(pageKey, "body"), fromBase64(body.ciphertext)));
   } catch {
     throw new LockError("damaged");
   }
@@ -111,17 +115,6 @@ export async function writeSecretOf(pageKey: PageKey): Promise<string> {
 }
 
 type Part = Parameters<typeof pageLockContext>[0]["part"];
-type Sealed = { nonce: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
-
-async function seal(pageKey: PageKey, part: Part, plain: Uint8Array<ArrayBuffer>): Promise<Sealed> {
-  const nonce = randomBytes(NONCE_BYTES);
-  const sealed = await subtle().encrypt(gcm(nonce, { ...pageKey, part }), await partKey(pageKey, part), plain);
-  return { nonce, ciphertext: new Uint8Array(sealed) };
-}
-
-async function open(pageKey: PageKey, part: Part, { nonce, ciphertext }: Sealed): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await subtle().decrypt(gcm(nonce, { ...pageKey, part }), await partKey(pageKey, part), ciphertext));
-}
 
 function partKey(pageKey: PageKey, part: Part): Promise<CryptoKey> {
   return subtle().deriveKey(derivation(pageKey, part), pageKey.root, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
@@ -144,7 +137,7 @@ async function wrap({ pageId, keyId, password, raw }: Wrapping): Promise<PageLoc
   const nonce = randomBytes(NONCE_BYTES);
   const iterations = PAGE_LOCK_ITERATIONS;
   const wrapping = await passwordKey({ password, salt, iterations });
-  const wrapped = await subtle().encrypt(gcm(nonce, { pageId, keyId, part: "key" }), wrapping, raw);
+  const wrapped = await subtle().encrypt(gcm(nonce, pageLockContext({ pageId, keyId, part: "key" })), wrapping, raw);
   return {
     v: PAGE_LOCK_VERSION,
     keyId,
@@ -160,7 +153,7 @@ async function unwrap({ pageId, password, key }: { pageId: string; password: str
   const { iterations, salt } = key.kdf;
   const wrapping = await passwordKey({ password, salt: fromBase64(salt), iterations });
   try {
-    const params = gcm(fromBase64(key.nonce), { pageId, keyId: key.keyId, part: "key" });
+    const params = gcm(fromBase64(key.nonce), pageLockContext({ pageId, keyId: key.keyId, part: "key" }));
     return new Uint8Array(await subtle().decrypt(params, wrapping, fromBase64(key.wrappedKey)));
   } catch {
     // GCM cannot tell a wrong password from a changed key
@@ -186,8 +179,8 @@ async function importPageKey(of: { pageId: string; keyId: string }, raw: Uint8Ar
   return { ...of, root: await subtle().importKey("raw", raw, "HKDF", false, ["deriveKey", "deriveBits"]) };
 }
 
-function gcm(nonce: Uint8Array<ArrayBuffer>, at: Parameters<typeof pageLockContext>[0]): AesGcmParams {
-  return { name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode(pageLockContext(at)) };
+function gcm(nonce: Uint8Array<ArrayBuffer>, authenticated: string): AesGcmParams {
+  return { name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode(authenticated) };
 }
 
 const randomBytes = (length: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(length));

@@ -68,3 +68,7 @@ export const PageLockWriteSecret = base64Of(DATA_KEY_BYTES).meta({
 export function pageLockContext(at: { pageId: string; keyId: string; part: "key" | "body" | "write" }): string {
   return `qotion-page-lock:v${PAGE_LOCK_VERSION}:${at.pageId}:${at.keyId}:${at.part}`;
 }
+
+/** What is authenticated with a body: its schema version is stored in the open next to it, and decides who may open it */
+export const pageLockBodyData = (at: { pageId: string; keyId: string }, schemaVersion: number): string =>
+  `${pageLockContext({ ...at, part: "body" })}:schema${schemaVersion}`;
