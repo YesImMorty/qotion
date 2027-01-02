@@ -57,6 +57,11 @@ function editOp<I, O>({ sup }: Support, run: (ctx: ServiceCtx, input: On<I>) => 
   return op("page.update", (ctx, input) => sup.pageFacts(ctx, input.pageId), peopleOnly(run));
 }
 
+/** A lock with a password nobody else knows takes the page from everyone, and nothing but the password brings it back */
+function lockingOp<I, O>({ sup }: Support, run: (ctx: ServiceCtx, input: On<I>) => Promise<O>): Op<On<I>, O> {
+  return op("page.delete_forever", (ctx, input) => sup.pageFacts(ctx, input.pageId), peopleOnly(run));
+}
+
 async function livePage(s: Scoped, pageId: PageId): Promise<PageRow> {
   const page = await getPageForLockChange(s, pageId);
   if (page === null) throw new AppError("NOT_FOUND");
@@ -84,7 +89,7 @@ async function currentBody({ deps }: Support, ctx: ServiceCtx, pageId: PageId) {
 
 function sourceOp(support: Support): Op<{ pageId: PageId }, PageLockSource> {
   const { deps } = support;
-  return editOp(support, async (ctx, { pageId }) => {
+  return lockingOp(support, async (ctx, { pageId }) => {
     await runInTx(deps.db.pool, async (tx) => {
       const s = scoped(tx, ctx.workspaceId);
       await assertLockable(s, await livePage(s, pageId));
@@ -121,7 +126,7 @@ async function lockInTx({ deps }: Support, ctx: ServiceCtx, { s, input }: { s: S
 
 function lockOp(support: Support): Op<On<LockPageInput>, LockPageResponse> {
   const { deps } = support;
-  return editOp(support, (ctx, input) =>
+  return lockingOp(support, (ctx, input) =>
     deps.collab.whileFrozen(input.pageId, () =>
       withWrite(deps.write, ctx, {
         intent: { verb: "page.locked", targetType: "page", targetId: input.pageId },

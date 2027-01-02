@@ -36,6 +36,9 @@ worth that price. For them the server must not be able to read the body at all.
   encrypted. The IndexedDB copy of a page is deleted once the browser learns of the lock. A copy with unsent edits
   stays until the page is unlocked there, is merged then, and is deleted.
 - **Removing the lock writes the same Yjs history back**, so offline copies from before the lock still merge.
+- **Locking takes the right to delete the page forever** (`page.delete_forever`). Editors of a shared page can only move it
+  to Trash, which can be undone. A lock with a password nobody else knows cannot, so it asks for the same right. In the own
+  Private section everyone has it.
 - **Agents never lock, save or unlock.** MCP `fetch` says that the page is locked.
 
 Refused in this version: databases, rows and row templates, and pages with comments, uploaded files or databases in
@@ -56,7 +59,7 @@ Not protected:
 - **Old passwords.** Changing the password wraps the same data key again. A backup from before still opens with the old
   one. Removing the lock and locking again makes a new data key.
 - **What stays readable:** the title, sizes, times, who edited, and who was mentioned before the lock.
-- **Other editors.** Anyone who may edit the page may lock it, as they may delete it. A forgotten password cannot be reset.
+- **People who may delete the page.** Who may delete it forever may also lock it, and a forgotten password cannot be reset.
 
 ## Consequences
 

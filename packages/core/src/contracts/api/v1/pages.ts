@@ -132,6 +132,7 @@ export const PageDetail = z
     page: PageSummary,
     breadcrumbs: z.array(Breadcrumb),
     canEdit: z.boolean(),
+    canLock: z.boolean().optional().meta({ description: "True when the caller may lock the page with a password, which takes the right to delete it forever" }),
     isDatabase: z.boolean().optional().meta({ description: "True when the page is a database collection" }),
     hasChildren: z.boolean().optional().meta({ description: "True when live pages (subpages or databases) sit directly under this one, readable in the tree or not" }),
   })

@@ -9361,7 +9361,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Stores the encrypted body and deletes the readable one with everything derived from it, in one transaction. STALE_VERSION when the body changed since `base`: read the source again and retry. Agents are refused.",
+        "description": "Stores the encrypted body and deletes the readable one with everything derived from it, in one transaction. STALE_VERSION when the body changed since `base`: read the source again and retry. Needs page.delete_forever, as nobody gets the page back without the password. Agents are refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9543,7 +9543,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Returns the page's current body, a value that names it, and what still forbids the lock. Databases, database rows and pages that are locked already are refused.",
+        "description": "Returns the page's current body, a value that names it, and what still forbids the lock. Databases, database rows and pages that are locked already are refused. Needs page.delete_forever.",
         "parameters": [
           {
             "schema": {
@@ -27353,6 +27353,10 @@
             }
           },
           "canEdit": {
+            "type": "boolean"
+          },
+          "canLock": {
+            "description": "True when the caller may lock the page with a password, which takes the right to delete it forever",
             "type": "boolean"
           },
           "isDatabase": {

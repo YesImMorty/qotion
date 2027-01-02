@@ -30,6 +30,7 @@ export function LockMenuItems({ pageId, disabled, then, open }: LockMenuItemsPro
   if (detail.isDatabase === true || detail.page.collectionId !== null) return null;
   const icon = <IconKey size={16} />;
   if (detail.page.locked !== true) {
+    if (detail.canLock !== true) return null;
     return <ActionItem icon={icon} label="Lock with a password…" disabled={disabled} onSelect={then(() => open("lock"))} />;
   }
   if (view?.status !== "open") return null;

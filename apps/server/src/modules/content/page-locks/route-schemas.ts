@@ -37,7 +37,7 @@ export const pageLockRouteSchemas = {
     summary: "Get the body to encrypt",
     description:
       "Returns the page's current body, a value that names it, and what still forbids the lock. " +
-      "Databases, database rows and pages that are locked already are refused.",
+      "Databases, database rows and pages that are locked already are refused. Needs page.delete_forever.",
     tags: ["pages"],
     auth: "session",
     params: WorkspacePageParams,
@@ -49,7 +49,8 @@ export const pageLockRouteSchemas = {
     summary: "Lock a page with a password",
     description:
       "Stores the encrypted body and deletes the readable one with everything derived from it, in one transaction. " +
-      "STALE_VERSION when the body changed since `base`: read the source again and retry. Agents are refused.",
+      "STALE_VERSION when the body changed since `base`: read the source again and retry. " +
+      "Needs page.delete_forever, as nobody gets the page back without the password. Agents are refused.",
     tags: ["pages"],
     auth: "session",
     params: WorkspacePageParams,

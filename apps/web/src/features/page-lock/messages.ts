@@ -24,7 +24,7 @@ const CODES: Record<string, string> = {
   PAGE_LOCKED: "This page is locked already.",
   PAGE_NOT_LOCKED: "This page is not locked any more.",
   PAGE_TRASHED: "This page is in Trash.",
-  FORBIDDEN: "You can't edit this page.",
+  FORBIDDEN: "You can't do this on this page. Locking a page takes the right to delete it forever.",
   STALE_VERSION: "The page keeps changing. Try again in a moment.",
 };
 
