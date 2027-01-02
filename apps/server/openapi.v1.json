@@ -11996,7 +11996,7 @@
         "tags": [
           "workspaces"
         ],
-        "description": "Streams a ZIP of every page the caller may read, one folder per teamspace; nothing from Trash. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. At most 20,000 pages, 20,000 files and 2 GiB of files (409 `LIMIT_EXCEEDED`).",
+        "description": "Streams a ZIP of every page the caller may read, one folder per teamspace; nothing from Trash. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. A page locked with a password is a file that says so. At most 20,000 pages, 20,000 files and 2 GiB of files (409 `LIMIT_EXCEEDED`).",
         "parameters": [
           {
             "schema": {
@@ -12113,7 +12113,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Streams a ZIP of a page and everything under it; nothing from Trash. Needs page.read. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. At most 20,000 pages, 20,000 files and 2 GiB of files (409 `LIMIT_EXCEEDED`).",
+        "description": "Streams a ZIP of a page and everything under it; nothing from Trash. Needs page.read. Pages are `Title.md` with their subpages in `Title/`, databases are `Title.csv` with the rows that have a body in `Title/`, and uploaded files are in `files/`; links between them are relative. A page locked with a password is a file that says so. At most 20,000 pages, 20,000 files and 2 GiB of files (409 `LIMIT_EXCEEDED`).",
         "parameters": [
           {
             "schema": {
