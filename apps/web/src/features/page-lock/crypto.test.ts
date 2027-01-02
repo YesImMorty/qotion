@@ -1,7 +1,7 @@
-import { PageLockEnvelope } from "@tn/core/contracts";
+import { pageLockContext, PageLockEnvelope, PageLockWriteSecret } from "@tn/core/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { fromBase64, toBase64 } from "./base64.ts";
-import { changePassword, createLock, openBody, openLock, sealBody } from "./crypto.ts";
+import { changePassword, createLock, openBody, openLock, sealBody, writeSecretOf } from "./crypto.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -82,6 +82,19 @@ describe("page lock crypto", () => {
     await expect(openLock({ pageId, password, key })).rejects.toMatchObject({ kind: "wrong-password" });
     expect(read(await openBody(await openLock({ pageId, password: "a new one", key }), envelope.body))).toBe("dear diary");
     await expect(changePassword({ pageId, password: "incorrect", newPassword: "x", key: envelope.key })).rejects.toMatchObject({ kind: "wrong-password" });
+  });
+
+  it("proves an open lock with a secret of its own, the same after a password change and no key of a part", async () => {
+    const { envelope, pageKey } = await lock();
+    const secret = await writeSecretOf(pageKey);
+    expect(PageLockWriteSecret.parse(secret)).toBe(secret);
+    const key = await changePassword({ pageId, password, newPassword: "a new one", key: envelope.key });
+    expect(await writeSecretOf(await openLock({ pageId, password: "a new one", key }))).toBe(secret);
+    expect(await writeSecretOf((await lock()).pageKey)).not.toBe(secret);
+    const asKey = await crypto.subtle.importKey("raw", fromBase64(secret), "AES-GCM", false, ["decrypt"]);
+    const at = { ...pageKey, part: "body" as const };
+    const params = { name: "AES-GCM", iv: fromBase64(envelope.body.nonce), additionalData: text(pageLockContext(at)) as Uint8Array<ArrayBuffer> };
+    await expect(crypto.subtle.decrypt(params, asKey, fromBase64(envelope.body.ciphertext))).rejects.toThrow();
   });
 
   it("uses a new nonce for every save and keeps the key out of reach", async () => {

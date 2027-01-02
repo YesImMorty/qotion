@@ -2,7 +2,7 @@ import { type PageSummary } from "@tn/core/contracts";
 import { isDocPending, subscribePending } from "../../common/offline/pending.ts";
 import { pageLockApi, type LockRef, type PageLockApi } from "./api.ts";
 import { fromBase64 } from "./base64.ts";
-import { createLock } from "./crypto.ts";
+import { createLock, writeSecretOf } from "./crypto.ts";
 import { codeOf } from "./saving.ts";
 import type { NewLock } from "./sessionTypes.ts";
 
@@ -32,7 +32,7 @@ export async function lockPage(ref: LockRef, password: string, api: PageLockApi 
     const state = fromBase64(source.ydoc);
     const { envelope, pageKey } = await createLock({ pageId: ref.pageId, password, body: { state, schemaVersion: source.schemaVersion } });
     try {
-      const { page, revision } = await api.lock(ref, { base: source.base, envelope });
+      const { page, revision } = await api.lock(ref, { base: source.base, envelope, writeSecret: await writeSecretOf(pageKey) });
       return { page, lock: { pageKey, key: envelope.key, revision, state } };
     } catch (err) {
       if (codeOf(err) !== "STALE_VERSION") throw err;

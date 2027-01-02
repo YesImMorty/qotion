@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PAGE_LOCK_BODY_MAX_CHARS, PageLockBody, PageLockEnvelope, PageLockKey } from "../../stored/page-lock.ts";
+import { PAGE_LOCK_BODY_MAX_CHARS, PageLockBody, PageLockEnvelope, PageLockKey, PageLockWriteSecret } from "../../stored/page-lock.ts";
 import { PageSummary } from "./pages.ts";
 
 const KEY_ID = "01950000-0000-7000-8000-0000000000a1";
@@ -13,6 +13,7 @@ const KEY_EXAMPLE = {
   nonce: NONCE,
   wrappedKey: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v",
 };
+const SECRET_EXAMPLE = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const BODY_EXAMPLE = { schemaVersion: 5, nonce: NONCE, ciphertext: "AAECAwQFBgcICQoLDA0ODxAREhM=" };
 const ENVELOPE_EXAMPLE = { v: 1 as const, key: KEY_EXAMPLE, body: BODY_EXAMPLE };
 const PAGE_EXAMPLE = {
@@ -59,8 +60,8 @@ export const PageLockSource = z
 export type PageLockSource = z.infer<typeof PageLockSource>;
 
 export const LockPageInput = z
-  .strictObject({ base: z.string().length(64), envelope: PageLockEnvelope })
-  .meta({ id: "LockPageInput", description: "Replace the page's body with its encrypted form", examples: [{ base: BASE_EXAMPLE, envelope: ENVELOPE_EXAMPLE }] });
+  .strictObject({ base: z.string().length(64), envelope: PageLockEnvelope, writeSecret: PageLockWriteSecret })
+  .meta({ id: "LockPageInput", description: "Replace the page's body with its encrypted form", examples: [{ base: BASE_EXAMPLE, envelope: ENVELOPE_EXAMPLE, writeSecret: SECRET_EXAMPLE }] });
 export type LockPageInput = z.infer<typeof LockPageInput>;
 
 export const PageLockState = z
@@ -73,16 +74,17 @@ export const LockPageResponse = z
   .meta({ id: "LockPageResponse", description: "The locked page and the revision of its encrypted body", examples: [{ page: PAGE_EXAMPLE, revision: 1 }] });
 export type LockPageResponse = z.infer<typeof LockPageResponse>;
 
-const On = { keyId: z.uuid(), baseRevision: Revision };
+const On = { keyId: z.uuid(), baseRevision: Revision, writeSecret: PageLockWriteSecret };
+const ON_EXAMPLE = { keyId: KEY_ID, baseRevision: 1, writeSecret: SECRET_EXAMPLE };
 
 export const SaveLockedBodyInput = z
   .strictObject({ ...On, body: PageLockBody })
-  .meta({ id: "SaveLockedBodyInput", description: "A new encrypted body, made from `baseRevision`", examples: [{ keyId: KEY_ID, baseRevision: 1, body: BODY_EXAMPLE }] });
+  .meta({ id: "SaveLockedBodyInput", description: "A new encrypted body, made from `baseRevision`", examples: [{ ...ON_EXAMPLE, body: BODY_EXAMPLE }] });
 export type SaveLockedBodyInput = z.infer<typeof SaveLockedBodyInput>;
 
 export const ChangeLockKeyInput = z
-  .strictObject({ baseRevision: Revision, key: PageLockKey })
-  .meta({ id: "ChangeLockKeyInput", description: "The same data key wrapped with a new password", examples: [{ baseRevision: 1, key: KEY_EXAMPLE }] });
+  .strictObject({ baseRevision: Revision, writeSecret: PageLockWriteSecret, key: PageLockKey })
+  .meta({ id: "ChangeLockKeyInput", description: "The same data key wrapped with a new password", examples: [{ baseRevision: 1, writeSecret: SECRET_EXAMPLE, key: KEY_EXAMPLE }] });
 export type ChangeLockKeyInput = z.infer<typeof ChangeLockKeyInput>;
 
 export const LockRevisionResponse = z
@@ -92,5 +94,5 @@ export type LockRevisionResponse = z.infer<typeof LockRevisionResponse>;
 
 export const RemovePageLockInput = z
   .strictObject({ ...On, schemaVersion: z.number().int().min(1), ydoc: PlainBody })
-  .meta({ id: "RemovePageLockInput", description: "The decrypted body (base64 Yjs state), stored readable again", examples: [{ keyId: KEY_ID, baseRevision: 1, schemaVersion: 5, ydoc: "AAA=" }] });
+  .meta({ id: "RemovePageLockInput", description: "The decrypted body (base64 Yjs state), stored readable again", examples: [{ ...ON_EXAMPLE, schemaVersion: 5, ydoc: "AAA=" }] });
 export type RemovePageLockInput = z.infer<typeof RemovePageLockInput>;

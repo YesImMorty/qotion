@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { ApiError } from "../../common/api/index.ts";
 import type { LockRef, PageLockApi } from "./api.ts";
 import { fromBase64 } from "./base64.ts";
-import { createLock } from "./crypto.ts";
+import { createLock, writeSecretOf } from "./crypto.ts";
 import type { LocalCopy } from "./localCopy.ts";
 import type { NewLock } from "./sessionTypes.ts";
 
@@ -39,6 +39,7 @@ const refuse = (code: string): never => {
 
 export function createTestServer() {
   let state: PageLockState | null = null;
+  let secret = "";
   const server = {
     offline: false,
     saves: 0,
@@ -49,14 +50,18 @@ export function createTestServer() {
       const body = { state: Y.encodeStateAsUpdate(doc), schemaVersion: 5 };
       const { envelope, pageKey } = await createLock({ pageId: ref.pageId, password, body });
       state = { envelope, revision: 1 };
+      secret = await writeSecretOf(pageKey);
       return { pageKey, key: envelope.key, revision: 1, state: body.state };
     },
   };
-  const current = (expected?: { keyId: string; revision: number }): PageLockState => {
+  const current = (by?: { keyId: string; baseRevision: number; writeSecret: string }): PageLockState => {
     if (server.offline) throw new ApiError("NETWORK", "offline", { status: 0 });
     if (state === null) return refuse("PAGE_NOT_LOCKED");
     const { envelope, revision } = state;
-    if (expected !== undefined && (expected.keyId !== envelope.key.keyId || expected.revision !== revision)) return refuse("STALE_VERSION");
+    if (by === undefined) return state;
+    if (by.keyId !== envelope.key.keyId) return refuse("STALE_VERSION");
+    if (by.writeSecret !== secret) return refuse("WRONG_LOCK_KEY");
+    if (by.baseRevision !== revision) return refuse("STALE_VERSION");
     return state;
   };
   const bump = (next: Partial<PageLockState["envelope"]>, from: PageLockState): { revision: number } => {
@@ -67,14 +72,14 @@ export function createTestServer() {
     get: async () => current(),
     source: async () => refuse("PAGE_LOCKED"),
     lock: async () => refuse("PAGE_LOCKED"),
-    async saveBody(_ref, { keyId, baseRevision, body }) {
-      const from = current({ keyId, revision: baseRevision });
+    async saveBody(_ref, { body, ...by }) {
+      const from = current(by);
       server.saves += 1;
       return bump({ body }, from);
     },
-    changeKey: async (_ref, { key, baseRevision }) => bump({ key }, current({ keyId: key.keyId, revision: baseRevision })),
-    async remove(_ref, { keyId, baseRevision, ydoc }) {
-      current({ keyId, revision: baseRevision });
+    changeKey: async (_ref, { key, ...by }) => bump({ key }, current({ ...by, keyId: key.keyId })),
+    async remove(_ref, { ydoc, ...by }) {
+      current(by);
       state = null;
       server.plain = new Y.Doc();
       Y.applyUpdate(server.plain, fromBase64(ydoc));

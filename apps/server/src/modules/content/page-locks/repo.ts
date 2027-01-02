@@ -23,19 +23,23 @@ export async function readLock(s: ScopedRead, pageId: PageId): Promise<PageLockS
   return row === undefined ? null : toState(row);
 }
 
-export type LockHead = { keyId: string; revision: number };
+export type LockHead = { keyId: string; revision: number; writeHash: Uint8Array };
 
 /** Which lock and revision the page has, held until the transaction ends; without the body */
 export async function headForUpdate(s: Scoped, pageId: PageId): Promise<LockHead | null> {
-  const [row] = await s.tx.orm.select({ key: pageLocks.key, revision: pageLocks.revision }).from(pageLocks).where(inPage(s, pageId)).for("update");
-  return row === undefined ? null : { keyId: PageLockKey.parse(row.key).keyId, revision: row.revision };
+  const [row] = await s.tx.orm
+    .select({ key: pageLocks.key, revision: pageLocks.revision, writeHash: pageLocks.writeHash })
+    .from(pageLocks)
+    .where(inPage(s, pageId))
+    .for("update");
+  return row === undefined ? null : { keyId: PageLockKey.parse(row.key).keyId, revision: row.revision, writeHash: row.writeHash };
 }
 
 type Stamp = { by: string; at: Date };
 
-export async function insertLock(s: Scoped, pageId: PageId, o: { key: PageLockKey; body: PageLockBody } & Stamp): Promise<void> {
+export async function insertLock(s: Scoped, pageId: PageId, o: { key: PageLockKey; writeHash: Buffer; body: PageLockBody } & Stamp): Promise<void> {
   const people = { createdBy: o.by, updatedBy: o.by, createdAt: o.at, updatedAt: o.at };
-  await s.tx.orm.insert(pageLocks).values({ pageId, workspaceId: s.workspaceId, key: o.key, revision: 1, ...bodyColumns(o.body), ...people });
+  await s.tx.orm.insert(pageLocks).values({ pageId, workspaceId: s.workspaceId, key: o.key, writeHash: o.writeHash, revision: 1, ...bodyColumns(o.body), ...people });
 }
 
 export async function updateLock(s: Scoped, pageId: PageId, o: { revision: number; key?: PageLockKey; body?: PageLockBody } & Stamp): Promise<void> {

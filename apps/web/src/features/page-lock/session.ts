@@ -4,7 +4,7 @@ import { setDocPending } from "../../common/offline/pending.ts";
 import type { LockRef } from "./api.ts";
 import { toBase64 } from "./base64.ts";
 import { changePassword, openBody, openLock, sealBody } from "./crypto.ts";
-import { codeOf, flush, LockChangedError, markDirty, pull, readLock, REMOTE, save } from "./saving.ts";
+import { codeOf, flush, LockChangedError, markDirty, pull, readLock, REMOTE, save, written } from "./saving.ts";
 import type { LockedSession, LockedView, OpenLock, SessionDeps, SessionState } from "./sessionTypes.ts";
 
 const ATTEMPTS_MAX = 5;
@@ -184,7 +184,8 @@ async function onCurrent<T>(s: SessionState, write: (open: OpenLock) => Promise<
 function rewrap(s: SessionState, password: string, newPassword: string): Promise<void> {
   return onCurrent(s, async (open) => {
     const key: PageLockKey = await changePassword({ pageId: s.ref.pageId, password, newPassword, key: open.key });
-    const { revision } = await s.deps.api.changeKey(s.ref, { baseRevision: open.revision, key });
+    const { baseRevision, writeSecret } = await written(open);
+    const { revision } = await s.deps.api.changeKey(s.ref, { baseRevision, writeSecret, key });
     open.key = key;
     open.revision = revision;
   });
@@ -194,9 +195,10 @@ async function removeLock(s: SessionState): Promise<PageSummary> {
   s.frozen = true;
   s.publish();
   try {
-    return await onCurrent(s, async ({ pageKey, revision, doc }) => {
-      const ydoc = toBase64(Y.encodeStateAsUpdate(doc));
-      const { page } = await s.deps.api.remove(s.ref, { keyId: pageKey.keyId, baseRevision: revision, schemaVersion: DOC_SCHEMA_VERSION, ydoc });
+    return await onCurrent(s, async (open) => {
+      const by = await written(open);
+      const ydoc = toBase64(Y.encodeStateAsUpdate(open.doc));
+      const { page } = await s.deps.api.remove(s.ref, { ...by, schemaVersion: DOC_SCHEMA_VERSION, ydoc });
       s.gone = true;
       close(s);
       return page;

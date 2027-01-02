@@ -23,6 +23,7 @@ const CODES: Record<string, string> = {
   PAGE_LOCK_BLOCKED: "This page can't be locked. Databases and their rows can't be, and a page can't hold comments, uploaded files or databases.",
   PAGE_LOCKED: "This page is locked already.",
   PAGE_NOT_LOCKED: "This page is not locked any more.",
+  WRONG_LOCK_KEY: "The server did not accept the key of this page. Reload it and unlock it again.",
   PAGE_TRASHED: "This page is in Trash.",
   FORBIDDEN: "You can't do this on this page. Locking a page takes the right to delete it forever.",
   STALE_VERSION: "The page keeps changing. Try again in a moment.",

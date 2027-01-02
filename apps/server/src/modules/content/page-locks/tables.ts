@@ -10,6 +10,8 @@ export const pageLocks = pgTable(
     workspaceId: text("workspace_id").notNull(),
     // PageLockKey v1 (contracts): the data key wrapped with the password
     key: jsonb("key").notNull(),
+    // SHA-256 of the secret only an open lock can show; writes without it are refused
+    writeHash: bytea("write_hash").notNull(),
     // Of the document inside, which only a browser can read
     schemaVersion: integer("schema_version").notNull(),
     nonce: bytea("nonce").notNull(),

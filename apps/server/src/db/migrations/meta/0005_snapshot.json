@@ -1,5 +1,5 @@
 {
-  "id": "adc90e4f-66d7-490f-8af5-536d047432cc",
+  "id": "bd50b51b-3c00-4168-863a-25bc626054d7",
   "prevId": "761c4310-67d0-4a64-b017-f660f24a45e8",
   "version": "7",
   "dialect": "postgresql",
@@ -1493,6 +1493,12 @@
         "key": {
           "name": "key",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "write_hash": {
+          "name": "write_hash",
+          "type": "bytea",
           "primaryKey": false,
           "notNull": true
         },

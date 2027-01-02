@@ -2,6 +2,7 @@ CREATE TABLE "page_locks" (
 	"page_id" text PRIMARY KEY NOT NULL,
 	"workspace_id" text NOT NULL,
 	"key" jsonb NOT NULL,
+	"write_hash" "bytea" NOT NULL,
 	"schema_version" integer NOT NULL,
 	"nonce" "bytea" NOT NULL,
 	"ciphertext" "bytea" NOT NULL,

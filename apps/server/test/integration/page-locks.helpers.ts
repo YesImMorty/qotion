@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { DOC_FRAGMENT, DOC_SCHEMA_VERSION, PageLockSource, PageLockState, type PageLockEnvelope, type PageLockBody } from "@tn/core/contracts";
 import type pg from "pg";
@@ -48,6 +48,14 @@ export const envelope = (keyId: string = randomUUID()): PageLockEnvelope => ({
   body: sealedBody(),
 });
 
+/** What a browser would have made from the data key of this lock */
+export const secretOf = (keyId: string): string => createHash("sha256").update(keyId).digest("base64");
+
+/** The part of a lock request that is not about the body it replaces */
+export function sealedLock(sealed: PageLockEnvelope = envelope()) {
+  return { envelope: sealed, writeSecret: secretOf(sealed.key.keyId) };
+}
+
 export function lockApi(server: TestServer, user: UserSession, pageId: string) {
   const path = `/api/v1/workspaces/${user.workspaceId}/pages/${pageId}`;
   const call = (method: string, suffix: string, body?: unknown) =>
@@ -64,7 +72,7 @@ export function lockApi(server: TestServer, user: UserSession, pageId: string) {
     /** Locks the page as it is now */
     async lock(sealed: PageLockEnvelope = envelope()) {
       const { base } = await this.source();
-      return { envelope: sealed, res: await call("POST", "/lock", { base, envelope: sealed }) };
+      return { envelope: sealed, res: await call("POST", "/lock", { base, ...sealedLock(sealed) }) };
     },
   };
 }

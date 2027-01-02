@@ -14,6 +14,7 @@ import { fromBase64, toBase64 } from "./base64.ts";
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;
 const DATA_KEY_BYTES = 32;
+const WRITE_SECRET_BYTES = 32;
 
 export type LockErrorKind = "wrong-password" | "damaged" | "unsupported";
 
@@ -96,6 +97,11 @@ export async function openBody(pageKey: PageKey, body: PageLockBody): Promise<Ui
   }
 }
 
+/** Shows the server that this tab opened the lock, without telling it anything about the other keys */
+export async function writeSecretOf(pageKey: PageKey): Promise<string> {
+  return toBase64(new Uint8Array(await subtle().deriveBits(derivation(pageKey, "write"), pageKey.root, 8 * WRITE_SECRET_BYTES)));
+}
+
 type Part = Parameters<typeof pageLockContext>[0]["part"];
 type Sealed = { nonce: Uint8Array<ArrayBuffer>; ciphertext: Uint8Array<ArrayBuffer> };
 
@@ -110,10 +116,12 @@ async function open(pageKey: PageKey, part: Part, { nonce, ciphertext }: Sealed)
 }
 
 function partKey(pageKey: PageKey, part: Part): Promise<CryptoKey> {
-  const info = new TextEncoder().encode(pageLockContext({ ...pageKey, part }));
-  // The data key is random already, so HKDF needs no salt
-  const derivation = { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info };
-  return subtle().deriveKey(derivation, pageKey.root, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return subtle().deriveKey(derivation(pageKey, part), pageKey.root, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+/** The data key is random already, so HKDF needs no salt */
+function derivation(pageKey: PageKey, part: Part): HkdfParams {
+  return { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(pageLockContext({ ...pageKey, part })) };
 }
 
 interface Wrapping {
@@ -167,7 +175,7 @@ async function passwordKey({ password, salt, iterations }: { password: string; s
 }
 
 async function importPageKey(of: { pageId: string; keyId: string }, raw: Uint8Array<ArrayBuffer>): Promise<PageKey> {
-  return { ...of, root: await subtle().importKey("raw", raw, "HKDF", false, ["deriveKey"]) };
+  return { ...of, root: await subtle().importKey("raw", raw, "HKDF", false, ["deriveKey", "deriveBits"]) };
 }
 
 function gcm(nonce: Uint8Array<ArrayBuffer>, at: Parameters<typeof pageLockContext>[0]): AesGcmParams {

@@ -15,7 +15,7 @@ import { buildTestApp } from "../../../../test/harness/app.ts";
 import { seedPage } from "../../../../test/harness/content.ts";
 import { closeTestDb, getTestDb } from "../../../../test/harness/db.ts";
 import { createFakeAuth } from "../../../../test/harness/fake-auth.ts";
-import { envelope, sealedBody } from "../../../../test/integration/page-locks.helpers.ts";
+import { envelope, sealedBody, sealedLock, secretOf } from "../../../../test/integration/page-locks.helpers.ts";
 import { ctxPlugin } from "../../../http/ctx.ts";
 import { securityPlugin } from "../../../http/security.ts";
 import { newId } from "../../../ids.ts";
@@ -71,7 +71,7 @@ async function lockedPage(): Promise<{ pageId: PageId; sealed: PageLockEnvelope;
   const pageId = await newPage();
   const { base, ydoc } = PageLockSource.parse((await call("GET", { pageId, path: "/source" })).json());
   const sealed = envelope();
-  const res = await call("POST", { pageId }, { base, envelope: sealed });
+  const res = await call("POST", { pageId }, { base, ...sealedLock(sealed) });
   expect(res.statusCode).toBe(200);
   return { pageId, sealed, ydoc };
 }
@@ -99,13 +99,13 @@ describe("getPageLockSource", () => {
 describe("lockPage", () => {
   it("answers with the locked page, and refuses a stale body and a weak key", async () => {
     const pageId = await newPage();
-    const stale = await call("POST", { pageId }, { base: "0".repeat(64), envelope: envelope() });
+    const stale = await call("POST", { pageId }, { base: "0".repeat(64), ...sealedLock() });
     expect([stale.statusCode, codeOf(stale)]).toEqual([409, "STALE_VERSION"]);
     const sealed = envelope();
     const weak = { ...sealed, key: { ...sealed.key, kdf: { ...sealed.key.kdf, iterations: 1000 } } };
-    expect((await call("POST", { pageId }, { base: "0".repeat(64), envelope: weak })).statusCode).toBe(400);
+    expect((await call("POST", { pageId }, { base: "0".repeat(64), ...sealedLock(weak) })).statusCode).toBe(400);
     const { base } = PageLockSource.parse((await call("GET", { pageId, path: "/source" })).json());
-    const res = LockPageResponse.parse((await call("POST", { pageId }, { base, envelope: sealed })).json());
+    const res = LockPageResponse.parse((await call("POST", { pageId }, { base, ...sealedLock(sealed) })).json());
     expect(res).toMatchObject({ page: { id: pageId, locked: true }, revision: 1 });
   });
 });
@@ -114,7 +114,7 @@ describe("saveLockedBody", () => {
   it("takes a body larger than the usual request limit", async () => {
     const { pageId, sealed } = await lockedPage();
     const body = { ...sealedBody(), ciphertext: Buffer.alloc(3 * 1024 * 1024, 7).toString("base64") };
-    const res = await call("PUT", { pageId, path: "/body" }, { keyId: sealed.key.keyId, baseRevision: 1, body });
+    const res = await call("PUT", { pageId, path: "/body" }, { keyId: sealed.key.keyId, writeSecret: secretOf(sealed.key.keyId), baseRevision: 1, body });
     expect(LockRevisionResponse.parse(res.json())).toEqual({ revision: 2 });
     expect(PageLockState.parse((await call("GET", { pageId })).json()).envelope.body).toEqual(body);
   });
@@ -124,7 +124,7 @@ describe("changePageLockKey", () => {
   it("replaces the wrapped key and leaves the body", async () => {
     const { pageId, sealed } = await lockedPage();
     const { key } = envelope(sealed.key.keyId);
-    expect((await call("PUT", { pageId, path: "/key" }, { baseRevision: 1, key })).statusCode).toBe(200);
+    expect((await call("PUT", { pageId, path: "/key" }, { writeSecret: secretOf(key.keyId), baseRevision: 1, key })).statusCode).toBe(200);
     expect(PageLockState.parse((await call("GET", { pageId })).json())).toEqual({ envelope: { ...sealed, key }, revision: 2 });
   });
 });
@@ -132,7 +132,7 @@ describe("changePageLockKey", () => {
 describe("removePageLock", () => {
   it("stores the body readable again", async () => {
     const { pageId, sealed, ydoc } = await lockedPage();
-    const res = await call("POST", { pageId, path: "/remove" }, { keyId: sealed.key.keyId, baseRevision: 1, schemaVersion: 5, ydoc });
+    const res = await call("POST", { pageId, path: "/remove" }, { keyId: sealed.key.keyId, writeSecret: secretOf(sealed.key.keyId), baseRevision: 1, schemaVersion: 5, ydoc });
     expect(PageResponse.parse(res.json()).page.locked).toBeUndefined();
     expect(PageLockSource.parse((await call("GET", { pageId, path: "/source" })).json()).ydoc).toBe(ydoc);
   });

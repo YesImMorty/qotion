@@ -9,6 +9,7 @@ export const PAGE_LOCK_MIN_ITERATIONS = 600_000;
 export const PAGE_LOCK_MAX_ITERATIONS = 10_000_000;
 export const PAGE_LOCK_BODY_MAX_BYTES = 8 * 1024 * 1024;
 
+const DATA_KEY_BYTES = 32;
 const GCM_TAG_BYTES = 16;
 const base64Length = (bytes: number): number => 4 * Math.ceil(bytes / 3);
 const base64Of = (bytes: number) => z.base64().length(base64Length(bytes));
@@ -31,7 +32,7 @@ export const PageLockKey = z
     cipher: z.literal("AES-256-GCM"),
     nonce: Nonce,
     /** The 256 bit data key, encrypted with the key made from the password */
-    wrappedKey: base64Of(32 + GCM_TAG_BYTES),
+    wrappedKey: base64Of(DATA_KEY_BYTES + GCM_TAG_BYTES),
   })
   .meta({ id: "PageLockKeyV1", description: "The password-wrapped data key of a locked page (stored JSONB, v1)" });
 export type PageLockKey = z.infer<typeof PageLockKey>;
@@ -52,10 +53,16 @@ export const PageLockEnvelope = z
   .meta({ id: "PageLockEnvelopeV1", description: "Everything a browser needs, besides the password, to open a locked page" });
 export type PageLockEnvelope = z.infer<typeof PageLockEnvelope>;
 
+/** Shown with every write to a locked page. Made from the data key, it says nothing about the keys of the other parts */
+export const PageLockWriteSecret = base64Of(DATA_KEY_BYTES).meta({
+  id: "PageLockWriteSecret",
+  description: "Proof that the caller opened the lock. The server keeps only its SHA-256",
+});
+
 /**
  * What a ciphertext is. It is the HKDF info that makes the part's own key from the data key, and the data
  * authenticated with it: moved to another page, lock or part, a ciphertext no longer decrypts
  */
-export function pageLockContext(at: { pageId: string; keyId: string; part: "key" | "body" }): string {
+export function pageLockContext(at: { pageId: string; keyId: string; part: "key" | "body" | "write" }): string {
   return `qotion-page-lock:v${PAGE_LOCK_VERSION}:${at.pageId}:${at.keyId}:${at.part}`;
 }

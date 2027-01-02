@@ -9682,7 +9682,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Replaces the encrypted body. STALE_VERSION when `baseRevision` is not the current one or the page was locked anew: read the lock again, merge and retry. Agents are refused.",
+        "description": "Replaces the encrypted body. STALE_VERSION when `baseRevision` is not the current one or the page was locked anew: read the lock again, merge and retry. WRONG_LOCK_KEY without the write secret of this lock. Agents are refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9769,7 +9769,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, ORIGIN_REJECTED",
+            "description": "FORBIDDEN, WRONG_LOCK_KEY, ORIGIN_REJECTED",
             "content": {
               "application/json": {
                 "schema": {
@@ -9848,7 +9848,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Stores the same data key wrapped with a new password; the body is not encrypted again. Agents are refused.",
+        "description": "Stores the same data key wrapped with a new password; the body is not encrypted again. Takes the write secret, as a save does. Agents are refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -9935,7 +9935,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, ORIGIN_REJECTED",
+            "description": "FORBIDDEN, WRONG_LOCK_KEY, ORIGIN_REJECTED",
             "content": {
               "application/json": {
                 "schema": {
@@ -10014,7 +10014,7 @@
         "tags": [
           "pages"
         ],
-        "description": "Stores the decrypted body, which the server can read, search and share again, and deletes the encrypted one. Agents are refused.",
+        "description": "Stores the decrypted body, which the server can read, search and share again, and deletes the encrypted one. Takes the write secret, as a save does. Agents are refused.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10115,7 +10115,7 @@
             }
           },
           "403": {
-            "description": "FORBIDDEN, ORIGIN_REJECTED",
+            "description": "FORBIDDEN, WRONG_LOCK_KEY, ORIGIN_REJECTED",
             "content": {
               "application/json": {
                 "schema": {
@@ -22524,6 +22524,15 @@
         ],
         "description": "Everything a browser needs, besides the password, to open a locked page"
       },
+      "PageLockWriteSecretInput": {
+        "type": "string",
+        "minLength": 44,
+        "maxLength": 44,
+        "format": "base64",
+        "contentEncoding": "base64",
+        "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+        "description": "Proof that the caller opened the lock. The server keeps only its SHA-256"
+      },
       "SafeUrlInput": {
         "type": "string",
         "minLength": 1,
@@ -22784,11 +22793,15 @@
           },
           "envelope": {
             "$ref": "#/components/schemas/PageLockEnvelopeV1Input"
+          },
+          "writeSecret": {
+            "$ref": "#/components/schemas/PageLockWriteSecretInput"
           }
         },
         "required": [
           "base",
-          "envelope"
+          "envelope",
+          "writeSecret"
         ],
         "additionalProperties": false,
         "description": "Replace the page's body with its encrypted form",
@@ -22814,7 +22827,8 @@
                 "nonce": "AAECAwQFBgcICQoL",
                 "ciphertext": "AAECAwQFBgcICQoLDA0ODxAREhM="
               }
-            }
+            },
+            "writeSecret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
           }
         ]
       },
@@ -22831,6 +22845,9 @@
             "minimum": 1,
             "maximum": 9007199254740991
           },
+          "writeSecret": {
+            "$ref": "#/components/schemas/PageLockWriteSecretInput"
+          },
           "body": {
             "$ref": "#/components/schemas/PageLockBodyV1Input"
           }
@@ -22838,6 +22855,7 @@
         "required": [
           "keyId",
           "baseRevision",
+          "writeSecret",
           "body"
         ],
         "additionalProperties": false,
@@ -22846,6 +22864,7 @@
           {
             "keyId": "01950000-0000-7000-8000-0000000000a1",
             "baseRevision": 1,
+            "writeSecret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
             "body": {
               "schemaVersion": 5,
               "nonce": "AAECAwQFBgcICQoL",
@@ -22862,12 +22881,16 @@
             "minimum": 1,
             "maximum": 9007199254740991
           },
+          "writeSecret": {
+            "$ref": "#/components/schemas/PageLockWriteSecretInput"
+          },
           "key": {
             "$ref": "#/components/schemas/PageLockKeyV1Input"
           }
         },
         "required": [
           "baseRevision",
+          "writeSecret",
           "key"
         ],
         "additionalProperties": false,
@@ -22875,6 +22898,7 @@
         "examples": [
           {
             "baseRevision": 1,
+            "writeSecret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
             "key": {
               "v": 1,
               "keyId": "01950000-0000-7000-8000-0000000000a1",
@@ -22903,6 +22927,9 @@
             "minimum": 1,
             "maximum": 9007199254740991
           },
+          "writeSecret": {
+            "$ref": "#/components/schemas/PageLockWriteSecretInput"
+          },
           "schemaVersion": {
             "type": "integer",
             "minimum": 1,
@@ -22917,6 +22944,7 @@
         "required": [
           "keyId",
           "baseRevision",
+          "writeSecret",
           "schemaVersion",
           "ydoc"
         ],
@@ -22926,6 +22954,7 @@
           {
             "keyId": "01950000-0000-7000-8000-0000000000a1",
             "baseRevision": 1,
+            "writeSecret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
             "schemaVersion": 5,
             "ydoc": "AAA="
           }

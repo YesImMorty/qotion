@@ -8,7 +8,7 @@ import { closeTestDb, getTestDb } from "../harness/db.ts";
 import type { TestServer } from "../harness/server.ts";
 import { apiJson, authHeaders, createPage, type UserSession } from "./databases.helpers.ts";
 import { pngBytes } from "../../src/modules/files/test-helpers.ts";
-import { columnsWith, envelope, lockApi, openTab, startLockServer, type, uploads } from "./page-locks.helpers.ts";
+import { columnsWith, lockApi, openTab, sealedLock, startLockServer, type, uploads } from "./page-locks.helpers.ts";
 
 const { pool } = getTestDb();
 const storage = fs.mkdtempSync(path.join(os.tmpdir(), "tn-locks-"));
@@ -54,7 +54,7 @@ describe("files and a locked page", () => {
     const api = lockApi(server, owner, pageId);
     const { base, blockers } = await api.source();
     expect(blockers).toEqual(["files"]);
-    const res = await api.call("POST", "/lock", { base, envelope: envelope() });
+    const res = await api.call("POST", "/lock", { base, ...sealedLock() });
     expect([res.status, res.data.error?.code]).toEqual([409, "PAGE_LOCK_BLOCKED"]);
     expect(await fileRow(fileId)).toMatchObject({ name, status: "ready" });
   });

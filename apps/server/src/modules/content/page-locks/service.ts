@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import {
   CollectionId,
   DOC_SCHEMA_VERSION,
@@ -107,7 +108,7 @@ function lockedEvent(page: PageRow, locked: boolean) {
 }
 
 async function lockInTx({ deps }: Support, ctx: ServiceCtx, { s, input }: { s: Scoped; input: On<LockPageInput> }) {
-  const { pageId, envelope } = input;
+  const { pageId, envelope, writeSecret } = input;
   // Same order as a derive run: its lock first, then the rows
   await lockDerive(s, pageId);
   await assertLockable(s, await livePage(s, pageId));
@@ -118,7 +119,7 @@ async function lockInTx({ deps }: Support, ctx: ServiceCtx, { s, input }: { s: S
   const blockers = await findBlockers(deps, s.tx, { workspaceId: s.workspaceId, pageId, ydoc: row.ydoc });
   if (blockers.length > 0) throw new AppError("PAGE_LOCK_BLOCKED", undefined, { blockers });
   const by = actorId(ctx.actor);
-  await insertLock(s, pageId, { key: envelope.key, body: envelope.body, by, at: ctx.now });
+  await insertLock(s, pageId, { key: envelope.key, writeHash: hashOf(writeSecret), body: envelope.body, by, at: ctx.now });
   await erasePlaintext(deps, s, pageId);
   const page = await setPageLocked(s, pageId, { locked: true, updatedBy: by, at: ctx.now });
   return { result: { page: toSummary(page), revision: 1 }, activity: lockedEvent(page, true) };
@@ -134,7 +135,9 @@ function lockOp(support: Support): Op<On<LockPageInput>, LockPageResponse> {
         replay: async (_tx, s) => {
           const head = await headForUpdate(s, input.pageId);
           if (head === null) throw new AppError("PAGE_NOT_LOCKED");
-          return { page: toSummary(await currentPage(s, input.pageId)), revision: head.revision };
+          // Locked anew since: this answer would make the browser write with a key that fits nothing
+          if (head.keyId !== input.envelope.key.keyId) throw new AppError("STALE_VERSION");
+          return { page: toSummary(await currentPage(s, input.pageId)), revision: 1 };
         },
       }),
     ),
@@ -149,14 +152,21 @@ function getOp({ deps, sup }: Support): Op<{ pageId: PageId }, PageLockState> {
   }));
 }
 
+type Written = { keyId: string; baseRevision: number; writeSecret: string };
+
 /** The lock this write was made against, or a refusal: the browser then reads the newer state and merges */
-async function currentHead(s: Scoped, pageId: PageId, expected: LockHead): Promise<LockHead> {
+async function currentHead(s: Scoped, pageId: PageId, by: Written): Promise<LockHead> {
   const page = await livePage(s, pageId);
   const head = page.locked ? await headForUpdate(s, pageId) : null;
   if (head === null) throw new AppError("PAGE_NOT_LOCKED");
-  if (head.keyId !== expected.keyId || head.revision !== expected.revision) throw new AppError("STALE_VERSION");
+  if (head.keyId !== by.keyId) throw new AppError("STALE_VERSION");
+  if (!timingSafeEqual(head.writeHash, hashOf(by.writeSecret))) throw new AppError("WRONG_LOCK_KEY");
+  if (head.revision !== by.baseRevision) throw new AppError("STALE_VERSION");
   return head;
 }
+
+/** The secret is random and as long as the hash, so it needs no salt and no slow hash */
+const hashOf = (writeSecret: string): Buffer => createHash("sha256").update(Buffer.from(writeSecret, "base64")).digest();
 
 /** The number is the client's word: one from the future would leave the page unreadable */
 function assertKnownSchema(schemaVersion: number): void {
@@ -171,7 +181,7 @@ function saveBodyOp(support: Support): Op<On<SaveLockedBodyInput>, LockRevisionR
       const s = scoped(tx, ctx.workspaceId);
       const { pageId, body } = input;
       assertKnownSchema(body.schemaVersion);
-      const head = await currentHead(s, pageId, { keyId: input.keyId, revision: input.baseRevision });
+      const head = await currentHead(s, pageId, input);
       const revision = head.revision + 1;
       const { userId } = userActor(ctx);
       await updateLock(s, pageId, { revision, body, by: userId, at: ctx.now });
@@ -183,10 +193,10 @@ function saveBodyOp(support: Support): Op<On<SaveLockedBodyInput>, LockRevisionR
 
 function changeKeyOp(support: Support): Op<On<ChangeLockKeyInput>, LockRevisionResponse> {
   const { deps } = support;
-  return editOp(support, (ctx, { pageId, key, baseRevision }) =>
+  return editOp(support, (ctx, { pageId, key, ...by }) =>
     runInTx(deps.db.pool, async (tx) => {
       const s = scoped(tx, ctx.workspaceId);
-      const head = await currentHead(s, pageId, { keyId: key.keyId, revision: baseRevision });
+      const head = await currentHead(s, pageId, { ...by, keyId: key.keyId });
       const revision = head.revision + 1;
       await updateLock(s, pageId, { revision, key, by: actorId(ctx.actor), at: ctx.now });
       return { revision };
@@ -218,7 +228,7 @@ function removeOp(support: Support): Op<On<RemovePageLockInput>, PageResponse> {
       intent: { verb: "page.unlocked", targetType: "page", targetId: pageId },
       run: async (_tx, s) => {
         await lockDerive(s, pageId);
-        await currentHead(s, pageId, { keyId: input.keyId, revision: input.baseRevision });
+        await currentHead(s, pageId, input);
         await deleteLock(s, pageId);
         await s.tx.orm.insert(pageDocs).values({ pageId, workspaceId: s.workspaceId, ydoc, schemaVersion, updatedAt: ctx.now });
         const page = await setPageLocked(s, pageId, { locked: false, updatedBy: actorId(ctx.actor), at: ctx.now });

@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import { closeTestDb, getTestDb } from "../harness/db.ts";
 import type { TestServer } from "../harness/server.ts";
 import { apiJson, authHeaders, createPage, type UserSession } from "./databases.helpers.ts";
-import { columnsWith, envelope, lockApi, openTab, sealedBody, startLockServer, type } from "./page-locks.helpers.ts";
+import { columnsWith, envelope, lockApi, openTab, sealedBody, sealedLock, secretOf, startLockServer, type } from "./page-locks.helpers.ts";
 
 const { pool } = getTestDb();
 let server: TestServer;
@@ -96,7 +96,7 @@ describe("locking a page", () => {
     type(other, paragraph(late));
     await vi.waitFor(() => expect(other.provider.unsyncedChanges).toBe(0));
 
-    const res = await api.call("POST", "/lock", { base, envelope: envelope() });
+    const res = await api.call("POST", "/lock", { base, ...sealedLock() });
     expect(res.data.error?.code).toBe("STALE_VERSION");
     // The refused lock saved the open document, so the retry encrypts the late text too
     const again = await api.source();
@@ -125,7 +125,7 @@ describe("locking a page", () => {
     const { blockers, base } = await api.source();
     expect(comment.status, JSON.stringify(comment.data)).toBe(201);
     expect(blockers).toEqual(["comments", "databases"]);
-    expect((await api.call("POST", "/lock", { base, envelope: envelope() })).data.error?.code).toBe("PAGE_LOCK_BLOCKED");
+    expect((await api.call("POST", "/lock", { base, ...sealedLock() })).data.error?.code).toBe("PAGE_LOCK_BLOCKED");
     tab.close();
   });
 });
@@ -136,16 +136,18 @@ describe("a locked page", () => {
     const api = lockApi(server, owner, pageId);
     const { envelope: sealed } = await api.lock();
     const { keyId } = sealed.key;
+    const writeSecret = secretOf(keyId);
+    const by = { keyId, writeSecret };
     const body = sealedBody();
-    expect((await api.call("PUT", "/lock/body", { keyId, baseRevision: 1, body })).data).toEqual({ revision: 2 });
+    expect((await api.call("PUT", "/lock/body", { ...by, baseRevision: 1, body })).data).toEqual({ revision: 2 });
     expect(await api.state()).toEqual({ envelope: { ...sealed, body }, revision: 2 });
-    expect((await api.call("PUT", "/lock/body", { keyId, baseRevision: 1, body: sealedBody() })).data.error?.code).toBe("STALE_VERSION");
+    expect((await api.call("PUT", "/lock/body", { ...by, baseRevision: 1, body: sealedBody() })).data.error?.code).toBe("STALE_VERSION");
 
     const key = { ...envelope(keyId).key };
-    expect((await api.call("PUT", "/lock/key", { baseRevision: 1, key })).data.error?.code).toBe("STALE_VERSION");
-    expect((await api.call("PUT", "/lock/key", { baseRevision: 2, key })).data).toEqual({ revision: 3 });
+    expect((await api.call("PUT", "/lock/key", { writeSecret, baseRevision: 1, key })).data.error?.code).toBe("STALE_VERSION");
+    expect((await api.call("PUT", "/lock/key", { writeSecret, baseRevision: 2, key })).data).toEqual({ revision: 3 });
     // A tab that still holds the key of an earlier lock
-    expect((await api.call("PUT", "/lock/body", { keyId: randomUUID(), baseRevision: 3, body })).data.error?.code).toBe("STALE_VERSION");
+    expect((await api.call("PUT", "/lock/body", { writeSecret, keyId: randomUUID(), baseRevision: 3, body })).data.error?.code).toBe("STALE_VERSION");
     expect((await api.state()).envelope.body).toEqual(body);
   });
 
@@ -155,7 +157,7 @@ describe("a locked page", () => {
     const api = lockApi(server, owner, pageId);
     const { ydoc, schemaVersion } = await api.source();
     const { envelope: sealed } = await api.lock();
-    const remove = { keyId: sealed.key.keyId, baseRevision: 1, schemaVersion, ydoc };
+    const remove = { keyId: sealed.key.keyId, writeSecret: secretOf(sealed.key.keyId), baseRevision: 1, schemaVersion, ydoc };
     expect((await api.call("POST", "/lock/remove", { ...remove, ydoc: "bm90IGEgZG9j" })).status).toBe(400);
     expect((await api.call("POST", "/lock/remove", remove)).status).toBe(200);
     expect((await api.call("GET", "/lock")).data.error?.code).toBe("PAGE_NOT_LOCKED");

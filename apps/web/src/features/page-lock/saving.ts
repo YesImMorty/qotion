@@ -2,7 +2,7 @@ import { DOC_SCHEMA_VERSION, PAGE_LOCK_BODY_MAX_BYTES, type PageLockState } from
 import * as Y from "yjs";
 import { ApiError } from "../../common/api/index.ts";
 import { setDocPending } from "../../common/offline/pending.ts";
-import { openBody, sealBody } from "./crypto.ts";
+import { openBody, sealBody, writeSecretOf } from "./crypto.ts";
 import { NEWER_EDITOR } from "./localCopy.ts";
 import type { OpenLock, SessionState } from "./sessionTypes.ts";
 
@@ -90,8 +90,13 @@ async function send(s: SessionState, open: OpenLock): Promise<void> {
   const state = Y.encodeStateAsUpdate(open.doc);
   if (state.byteLength > PAGE_LOCK_BODY_MAX_BYTES) throw new Error(TOO_LARGE);
   const body = await sealBody(open.pageKey, { state, schemaVersion: DOC_SCHEMA_VERSION });
-  const { revision } = await s.deps.api.saveBody(s.ref, { keyId: open.pageKey.keyId, baseRevision: open.revision, body });
+  const { revision } = await s.deps.api.saveBody(s.ref, { ...(await written(open)), body });
   open.revision = revision;
+}
+
+/** What every write to a locked page says about the lock it was made under */
+export async function written({ pageKey, revision }: OpenLock): Promise<{ keyId: string; baseRevision: number; writeSecret: string }> {
+  return { keyId: pageKey.keyId, baseRevision: revision, writeSecret: await writeSecretOf(pageKey) };
 }
 
 async function saved(s: SessionState): Promise<void> {

@@ -58,6 +58,7 @@ export const ErrorCode = z
     "PAGE_LOCKED",
     "PAGE_NOT_LOCKED",
     "PAGE_LOCK_BLOCKED",
+    "WRONG_LOCK_KEY",
   ])
   .meta({ id: "ErrorCode", description: "Error codes the server emits (readers must tolerate others)" });
 export type KnownErrorCode = z.infer<typeof ErrorCode>;
@@ -120,6 +121,7 @@ export const ERROR_STATUS: Readonly<
   PAGE_LOCKED: 409,
   PAGE_NOT_LOCKED: 409,
   PAGE_LOCK_BLOCKED: 409,
+  WRONG_LOCK_KEY: 403,
 };
 
 export const ApiError = z

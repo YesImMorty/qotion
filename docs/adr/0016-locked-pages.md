@@ -31,6 +31,12 @@ worth that price. For them the server must not be able to read the body at all.
 - **Saves carry the revision they were made from.** A stale one gets `STALE_VERSION`; the browser then decrypts the
   newer state, merges with Yjs and retries. `keyId` is new for every lock, so a tab that holds the key of an earlier lock cannot
   overwrite a new one. Like collab saves, body saves are exempt from `withWrite`.
+- **Every write proves that the lock was opened.** The browser makes a 256 bit write secret from the data key, with an
+  HKDF info of its own, so it says nothing about the keys of the parts. It sends it when it locks and with every save, password
+  change and removal. The server stores only its SHA-256, compares in constant time and answers `WRONG_LOCK_KEY`. Without the
+  password nobody can replace the text, change the password or remove the lock, whatever rights they have on the page. The
+  secret is in no answer, log line, activity row or job. It belongs to the data key, so it stays the same when the password
+  changes, and tabs that are open then keep saving. A new lock has a new one.
 - **The key lives in the memory of one tab**, as a key object the browser does not export. It is dropped by "Lock now",
   after 15 minutes without activity, on sign-out and on reload. Edits that cannot be saved at that moment stay in memory,
   encrypted. The IndexedDB copy of a page is deleted once the browser learns of the lock. A copy with unsent edits
@@ -56,8 +62,11 @@ Not protected:
 - **What was there before.** Backups, WAL and replicas from before the lock hold the text. Postgres frees deleted rows
   on `VACUUM` and does not overwrite them at once, so the text can stay in the data files for a while.
 - **Weak passwords.** Whoever has the ciphertext can try passwords offline. The app asks for at least 8 characters.
-- **Old passwords.** Changing the password wraps the same data key again. A backup from before still opens with the old
-  one. Removing the lock and locking again makes a new data key.
+- **People who knew the password.** Changing the password wraps the same data key again. Who only remembers the old password
+  is shut out. Who kept a copy of the old wrapped key (a backup, an answer of the server) can still get the data key with the
+  old password, and with it read the page and write to it as long as they have access to it. Removing the lock and locking
+  again makes a new data key and ends that.
+- **Deleting the whole page.** Trash, and deleting forever for those who have the right, need no password.
 - **What stays readable:** the title, sizes, times, who edited, and who was mentioned before the lock.
 - **People who may delete the page.** Who may delete it forever may also lock it, and a forgotten password cannot be reset.
 

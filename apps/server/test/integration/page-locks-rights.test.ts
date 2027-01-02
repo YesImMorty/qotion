@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { closeTestDb, getTestDb } from "../harness/db.ts";
 import type { TestServer } from "../harness/server.ts";
 import { apiJson, authHeaders, createPage, type UserSession } from "./databases.helpers.ts";
-import { envelope, lockApi, startLockServer } from "./page-locks.helpers.ts";
+import { lockApi, sealedLock, startLockServer } from "./page-locks.helpers.ts";
 
 const { pool } = getTestDb();
 let server: TestServer;
@@ -39,7 +39,7 @@ describe("who may lock a page", () => {
     const pageId = await sharedPage();
     const { base } = await lockApi(server, owner, pageId).source();
     const api = lockApi(server, member, pageId);
-    for (const res of [await api.call("GET", "/lock/source"), await api.call("POST", "/lock", { base, envelope: envelope() })]) {
+    for (const res of [await api.call("GET", "/lock/source"), await api.call("POST", "/lock", { base, ...sealedLock() })]) {
       expect([res.status, res.data.error?.code]).toEqual([403, "FORBIDDEN"]);
     }
     expect(await canLock(member, pageId)).toBe(false);
@@ -61,6 +61,6 @@ describe("who may lock a page", () => {
     const { base } = await lockApi(server, owner, pageId).source();
     await apiJson(server, { method: "POST", path: `/api/v1/workspaces/${owner.workspaceId}/pages/${pageId}/trash`, headers: authHeaders(owner, server.origin), body: {} });
     expect(await canLock(owner, pageId)).toBe(false);
-    expect((await lockApi(server, owner, pageId).call("POST", "/lock", { base, envelope: envelope() })).data.error?.code).toBe("PAGE_TRASHED");
+    expect((await lockApi(server, owner, pageId).call("POST", "/lock", { base, ...sealedLock() })).data.error?.code).toBe("PAGE_TRASHED");
   });
 });
