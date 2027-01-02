@@ -1,10 +1,11 @@
-import { UserId } from "@tn/core/contracts";
+import { DOC_SCHEMA_VERSION, UserId } from "@tn/core/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { closeUserResources } from "../../common/offline/db.ts";
 import { getPending } from "../../common/offline/pending.ts";
 import { lockUser } from "../../common/offline/sessionLock.ts";
 import { accountStore } from "../account/index.ts";
+import { lockPage } from "./lockPage.ts";
 import { createLockedSession } from "./session.ts";
 import type { LockedSession } from "./sessionTypes.ts";
 import { createLockStore, IDLE_LOCK_MS } from "./store.ts";
@@ -237,6 +238,39 @@ describe("a locked page in two tabs", () => {
     await b.unlock(PASSWORD);
     await vi.waitFor(() => expect(b.get()).toEqual({ status: "gone" }), soon);
     expect(textOf(copy.kept.doc)).toBe("one B");
+  });
+});
+
+describe("a locked page of another version of the app", () => {
+  it("is not opened, and not saved over, when only the server could have upgraded it", async () => {
+    const { api, server } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    server.writtenBy(2);
+    await expect(tab(api).unlock(PASSWORD)).rejects.toThrow("older version of the app");
+    // Another tab saved meanwhile, so this one has to read the body before it can save
+    const before = server.state();
+    if (before !== null) before.revision += 1;
+    type(session, " two");
+    expect(await session.flush()).toBe(false);
+    expect(session.get()).toMatchObject({ problem: expect.stringContaining("older version of the app") });
+    expect(server.saves).toBe(0);
+  });
+
+  it("opens a body that the newer versions did not have to change", async () => {
+    const { api } = await lockedPage();
+    const session = tab(api);
+    await session.unlock(PASSWORD);
+    type(session, " two");
+    expect(await session.flush()).toBe(true);
+  });
+
+  it("is not locked by a tab older than the server", async () => {
+    const { api } = createTestServer();
+    const source = async () => ({ ydoc: "AAA=", schemaVersion: DOC_SCHEMA_VERSION + 1, base: "0".repeat(64), blockers: [] });
+    const lock = vi.fn();
+    await expect(lockPage(ref, PASSWORD, { ...api, source, lock })).rejects.toThrow("newer version of the app");
+    expect(lock).not.toHaveBeenCalled();
   });
 });
 

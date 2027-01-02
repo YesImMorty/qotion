@@ -46,6 +46,10 @@ export function createTestServer() {
     /** The body after the lock was removed */
     plain: noDoc,
     state: () => state,
+    /** What is stored now was written by another version of the app */
+    writtenBy(schemaVersion: number): void {
+      if (state !== null) state = { ...state, envelope: { ...state.envelope, body: { ...state.envelope.body, schemaVersion } } };
+    },
     async lock(password: string, doc: Y.Doc): Promise<NewLock> {
       const body = { state: Y.encodeStateAsUpdate(doc), schemaVersion: 5 };
       const { envelope, pageKey } = await createLock({ pageId: ref.pageId, password, body });

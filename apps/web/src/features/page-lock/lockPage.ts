@@ -2,6 +2,7 @@ import { type PageSummary } from "@tn/core/contracts";
 import { isDocPending, subscribePending } from "../../common/offline/pending.ts";
 import { pageLockApi, type LockRef, type PageLockApi } from "./api.ts";
 import { fromBase64 } from "./base64.ts";
+import { assertBodyVersion } from "./bodyVersion.ts";
 import { createLock, writeSecretOf } from "./crypto.ts";
 import { codeOf } from "./saving.ts";
 import type { NewLock } from "./sessionTypes.ts";
@@ -29,6 +30,7 @@ export async function lockPage(ref: LockRef, password: string, api: PageLockApi 
   for (let attempt = 0; attempt < ATTEMPTS_MAX; attempt += 1) {
     const source = await api.source(ref);
     if (source.blockers.length > 0) throw new LockPageError("blocked");
+    assertBodyVersion(source.schemaVersion);
     const state = fromBase64(source.ydoc);
     const { envelope, pageKey } = await createLock({ pageId: ref.pageId, password, body: { state, schemaVersion: source.schemaVersion } });
     try {

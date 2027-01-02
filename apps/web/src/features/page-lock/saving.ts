@@ -2,8 +2,8 @@ import { DOC_SCHEMA_VERSION, PAGE_LOCK_BODY_MAX_BYTES, type PageLockState } from
 import * as Y from "yjs";
 import { ApiError } from "../../common/api/index.ts";
 import { setDocPending } from "../../common/offline/pending.ts";
+import { assertBodyVersion, NEWER_EDITOR, OLDER_BODY } from "./bodyVersion.ts";
 import { openBody, sealBody, writeSecretOf } from "./crypto.ts";
-import { NEWER_EDITOR } from "./localCopy.ts";
 import type { OpenLock, SessionState } from "./sessionTypes.ts";
 
 /** Marks changes that came from the server, which are not edits to save */
@@ -58,10 +58,10 @@ export async function pull(s: SessionState, open: OpenLock): Promise<void> {
   open.revision = revision;
 }
 
-/** The stored lock, unless an editor newer than this one wrote it: saving over that would drop what it added */
+/** The stored lock, unless this editor must not touch its body */
 export async function readLock(s: SessionState): Promise<PageLockState> {
   const state = await s.deps.api.get(s.ref);
-  if (state.envelope.body.schemaVersion > DOC_SCHEMA_VERSION) throw new Error(NEWER_EDITOR);
+  assertBodyVersion(state.envelope.body.schemaVersion);
   return state;
 }
 
@@ -112,7 +112,7 @@ async function saved(s: SessionState): Promise<void> {
 
 function failed(s: SessionState, err: unknown): false {
   s.failures += 1;
-  const own = err instanceof Error && (err.message === TOO_LARGE || err.message === NEWER_EDITOR);
+  const own = err instanceof Error && [TOO_LARGE, NEWER_EDITOR, OLDER_BODY].includes(err.message);
   s.problem = own ? err.message : NOT_SAVED;
   if (codeOf(err) === "PAGE_NOT_LOCKED" || err instanceof LockChangedError) s.lockChanged();
   return false;

@@ -25,7 +25,7 @@ export { SearchHit, SearchResponse } from "./api/v1/search.ts";
 export { CreateFileInput, CreateFileResponse, FILE_STATUSES, FileMeta, FileResponse, FileStatus, FileTooLargeDetails, UploadInstruction, parseFileStatus } from "./api/v1/files.ts";
 export { FileIdParam, PageIdParam, SEARCH_Q_MAX, SearchQuery, TRASH_PAGE_LIMIT, TrashQuery, UploadTokenQuery, WorkspaceFileParams, WorkspacePageParams } from "./api/v1/params.ts";
 
-export { BLOCK_TYPES, type BlockType, DOC_FRAGMENT, DOC_NODE_SINCE, DOC_SCHEMA_VERSION } from "./doc/schema.ts";
+export { BLOCK_TYPES, type BlockType, DOC_EDIT_VERSIONS, DOC_FRAGMENT, DOC_NODE_SINCE, DOC_SCHEMA_VERSION, needsDocUpgrade } from "./doc/schema.ts";
 export { DocBlock } from "./doc/blocks.ts";
 export { InlineContent, InlineDateMention, InlineLink, InlineMention, InlineStyles, InlineText } from "./doc/inline.ts";
 export { isAllowedHref, isAllowedMediaUrl, isUploadedFileUrl } from "./doc/links.ts";

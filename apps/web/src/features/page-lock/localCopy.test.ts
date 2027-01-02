@@ -80,6 +80,11 @@ describe("the copy this browser keeps of a page that is locked now", () => {
     expect(await names()).toEqual([newer]);
   });
 
+  it("is not merged when it misses an upgrade only the server can do", async () => {
+    await register(`${oldest}:s2`);
+    await expect(localCopy.mergeInto(ref, new Y.Doc())).rejects.toThrow("older version of the app");
+  });
+
   it("does not pass for merged when it cannot be read", async () => {
     await store(oldest, "typed in the old tab");
     await register(oldest);

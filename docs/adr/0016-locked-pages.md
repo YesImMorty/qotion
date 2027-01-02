@@ -75,8 +75,10 @@ Not protected:
 
 - Browsers offer WebCrypto on https and localhost only. Over plain http the app says so and offers no lock.
 - A document schema change cannot be migrated by the server while a page is locked. `page_locks.schema_version` says
-  what is inside. An older editor refuses to open a newer body. When the schema next needs a real edit, the client has
-  to run that step on unlock.
+  what is inside. An older editor refuses to open a newer body. `DOC_EDIT_VERSIONS` lists the versions whose step edits
+  documents, and a test ties it to the server's steps. The browser does not open, save, lock or unlock a body that misses
+  such a step, so no body is stamped with a version it was not upgraded to. No page can need that today: the only such step
+  is older than locks. The next one has to come with a way to run it in the browser.
 - Every save uploads the whole encrypted state, at most 8 MB.
 - Failed jobs no longer store the values of a failed query, which could hold page text.
 - Enforced by `test/integration/page-locks`: it writes a marker into a page, locks it, and looks for the marker in every

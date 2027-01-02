@@ -1,4 +1,3 @@
-import { DOC_SCHEMA_VERSION } from "@tn/core/contracts";
 import { IndexeddbPersistence } from "y-indexeddb";
 import * as Y from "yjs";
 import { readUpdates } from "../../common/offline/docCopies.ts";
@@ -7,6 +6,7 @@ import { docName, docNames, docNameVersion } from "../../common/offline/keys.ts"
 import { dropCopy, hasUnsentEdits } from "../../common/offline/lockedDocs.ts";
 import { setDocPending } from "../../common/offline/pending.ts";
 import type { LockRef } from "./api.ts";
+import { assertBodyVersion } from "./bodyVersion.ts";
 
 type Of = Pick<LockRef, "userId" | "pageId">;
 
@@ -20,7 +20,6 @@ export interface LocalCopy {
   keepAsUnsent(ref: LockRef, doc: Y.Doc): Promise<void>;
 }
 
-export const NEWER_EDITOR = "This page was edited with a newer version of the app. Reload to go on.";
 const UNREADABLE = "Edits kept in this browser could not be read. Reload and try again.";
 
 export const localCopy: LocalCopy = {
@@ -28,7 +27,7 @@ export const localCopy: LocalCopy = {
   async mergeInto({ userId, pageId }, doc) {
     const row = DocRow.safeParse(await (await getUserDb(userId)).get("docs", pageId));
     // This editor would delete the blocks it does not know
-    if (row.success && row.data.pending && docNameVersion(row.data.docName) > DOC_SCHEMA_VERSION) throw new Error(NEWER_EDITOR);
+    if (row.success && row.data.pending) assertBodyVersion(docNameVersion(row.data.docName));
     const updates: Uint8Array[] = [];
     try {
       // Oldest first, one by one: the replay may be moving them to the newest right now
