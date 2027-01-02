@@ -5,10 +5,28 @@ import type pg from "pg";
 import WebSocket from "ws";
 import * as Y from "yjs";
 import { blocksToYDoc } from "../../src/modules/content/index.ts";
-import type { TestServer } from "../harness/server.ts";
-import { apiJson, authHeaders, type UserSession } from "./databases.helpers.ts";
+import { buildTestApp } from "../harness/app.ts";
+import { startTestServer, type TestServer } from "../harness/server.ts";
+import { apiJson, authHeaders, seedMemberInto, seedSharedWorkspace, testSignIn, type UserSession } from "./databases.helpers.ts";
 
 type Blocks = Parameters<typeof blocksToYDoc>[0];
+
+export type LockServer = { server: TestServer; owner: UserSession; member: UserSession };
+
+/** The whole app with Ada, who owns the workspace, and Bea, a plain member of its team */
+export async function startLockServer(env: Record<string, string> = {}): Promise<LockServer> {
+  const before = globalThis.__TN_TEST_ROUTES__;
+  globalThis.__TN_TEST_ROUTES__ = true;
+  const app = await buildTestApp({ full: { env: { TEST_AUTH: "1", MAILER: "memory", ...env } } }).finally(() => {
+    globalThis.__TN_TEST_ROUTES__ = before;
+  });
+  const ada = await testSignIn(app, `lock-ada-${randomUUID()}@test.local`, "Ada");
+  const email = `lock-bea-${randomUUID()}@test.local`;
+  const bea = await testSignIn(app, email, "Bea");
+  const server = await startTestServer(app);
+  const owner = await seedSharedWorkspace(ada.userId, ada.cookie);
+  return { server, owner, member: await seedMemberInto(server, owner, { ...bea, email }) };
+}
 
 /** What a browser would have encrypted; the server cannot tell the difference */
 export const sealedBody = (): PageLockBody => ({
@@ -94,6 +112,33 @@ export function type(tab: Pick<CollabClient, "doc">, blocks: Blocks): void {
   const source = blocksToYDoc(blocks).getXmlFragment(DOC_FRAGMENT).get(0);
   if (!(group instanceof Y.XmlElement) || !(source instanceof Y.XmlElement)) throw new Error("no root block group");
   group.insert(group.length, source.toArray().flatMap((node) => (node instanceof Y.XmlElement ? [node.clone()] : [])));
+}
+
+export type Declared = { file: { id: string }; upload: { url: string; headers: Record<string, string> }; error?: { code: string } };
+
+/** The three requests of an upload, apart, so that a page can be locked in between */
+export function uploads(server: TestServer, user: UserSession) {
+  const path = `/api/v1/workspaces/${user.workspaceId}/files`;
+  const headers = authHeaders(user, server.origin);
+  const declare = (o: { pageId: string; name: string; bytes: Buffer; cover?: boolean }) =>
+    apiJson<Declared>(server, { method: "POST", path, headers, body: { pageId: o.pageId, name: o.name, mime: "text/plain", size: o.bytes.length, cover: o.cover } });
+  const put = async ({ upload }: Declared, bytes: Buffer): Promise<number> => {
+    const init = { method: "PUT", headers: { ...upload.headers, cookie: user.cookie, origin: server.origin }, body: new Uint8Array(bytes) };
+    return (await fetch(`${server.url}${upload.url}`, init)).status;
+  };
+  const complete = (fileId: string) => apiJson<{ error?: { code: string } }>(server, { method: "POST", path: `${path}/${fileId}/complete`, headers, body: {} });
+  return {
+    declare,
+    put,
+    complete,
+    async upload(o: Parameters<typeof declare>[0]): Promise<string> {
+      const { data } = await declare(o);
+      await put(data, o.bytes);
+      const done = await complete(data.file.id);
+      if (done.status !== 200) throw new Error(`upload failed: ${JSON.stringify(done.data)}`);
+      return data.file.id;
+    },
+  };
 }
 
 type Column = { table_schema: string; table_name: string; column_name: string };

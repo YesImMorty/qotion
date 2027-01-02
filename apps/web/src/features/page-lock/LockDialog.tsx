@@ -10,8 +10,10 @@ export interface LockDialogProps {
   danger?: boolean;
   /** Why the form cannot be sent; shown once it was tried */
   invalid: string | null;
-  /** Shown at once, and nothing can be sent */
+  /** Shown instead of the form: there is nothing to fill in */
   blocked?: string | null;
+  /** Still finding out whether the form can be sent at all */
+  waiting?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
   onSubmit: () => Promise<void>;
   onClose: () => void;
@@ -19,7 +21,7 @@ export interface LockDialogProps {
 }
 
 export function LockDialog(props: LockDialogProps): ReactElement {
-  const { title, invalid, blocked = null, onClose } = props;
+  const { title, invalid, blocked = null, waiting = false, onClose } = props;
   const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function LockDialog(props: LockDialogProps): ReactElement {
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
-    if (busy || blocked !== null) return;
+    if (busy || waiting || blocked !== null) return;
     if (invalid !== null) return setError(invalid);
     setBusy(true);
     setError(null);
@@ -44,7 +46,7 @@ export function LockDialog(props: LockDialogProps): ReactElement {
       <h2 className="lock-dialog__title" id={titleId}>
         {title}
       </h2>
-      {props.children}
+      {blocked === null && props.children}
       {message !== null && (
         <p className="lock-dialog__error" role="alert">
           {message}
@@ -52,11 +54,13 @@ export function LockDialog(props: LockDialogProps): ReactElement {
       )}
       <div className="lock-dialog__actions dialog-sheet__actions">
         <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
-          Cancel
+          {blocked === null ? "Cancel" : "Close"}
         </button>
-        <button type="submit" className={props.danger === true ? "confirm-dialog__danger" : "lock-dialog__confirm"} disabled={busy || blocked !== null}>
-          {busy ? props.busyLabel : props.confirmLabel}
-        </button>
+        {blocked === null && (
+          <button type="submit" className={props.danger === true ? "confirm-dialog__danger" : "lock-dialog__confirm"} disabled={busy || waiting}>
+            {busy ? props.busyLabel : props.confirmLabel}
+          </button>
+        )}
       </div>
     </form>
   );

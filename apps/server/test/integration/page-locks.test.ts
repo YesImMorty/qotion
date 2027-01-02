@@ -2,11 +2,10 @@ import { randomUUID } from "node:crypto";
 import { parseCollabStateless, type PageId } from "@tn/core/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { buildTestApp } from "../harness/app.ts";
 import { closeTestDb, getTestDb } from "../harness/db.ts";
-import { startTestServer, type TestServer } from "../harness/server.ts";
-import { apiJson, authHeaders, createPage, seedMemberInto, seedSharedWorkspace, testSignIn, type UserSession } from "./databases.helpers.ts";
-import { columnsWith, envelope, lockApi, openTab, sealedBody, type } from "./page-locks.helpers.ts";
+import type { TestServer } from "../harness/server.ts";
+import { apiJson, authHeaders, createPage, type UserSession } from "./databases.helpers.ts";
+import { columnsWith, envelope, lockApi, openTab, sealedBody, startLockServer, type } from "./page-locks.helpers.ts";
 
 const { pool } = getTestDb();
 let server: TestServer;
@@ -14,17 +13,7 @@ let owner: UserSession;
 let member: UserSession;
 
 beforeAll(async () => {
-  const before = globalThis.__TN_TEST_ROUTES__;
-  globalThis.__TN_TEST_ROUTES__ = true;
-  const app = await buildTestApp({ full: { env: { TEST_AUTH: "1", MAILER: "memory" } } }).finally(() => {
-    globalThis.__TN_TEST_ROUTES__ = before;
-  });
-  const ada = await testSignIn(app, `lock-ada-${randomUUID()}@test.local`, "Ada");
-  const email = `lock-bea-${randomUUID()}@test.local`;
-  const bea = await testSignIn(app, email, "Bea");
-  server = await startTestServer(app);
-  owner = await seedSharedWorkspace(ada.userId, ada.cookie);
-  member = await seedMemberInto(server, owner, { ...bea, email });
+  ({ server, owner, member } = await startLockServer());
 });
 
 afterAll(async () => {

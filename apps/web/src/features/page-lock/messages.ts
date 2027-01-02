@@ -11,12 +11,16 @@ const BLOCKERS: Record<string, string> = {
   databases: "databases inside the page",
 };
 
+const KEEP_FILES = " Download the ones you want to keep: once the page is locked, files you took off it are deleted.";
+
 /** "Remove these first: …" for what forbids a lock */
-export const blockedText = (blockers: readonly string[]): string =>
-  `Remove these from the page first: ${blockers.map((blocker) => BLOCKERS[blocker] ?? blocker).join("; ")}.`;
+export const blockedText = (blockers: readonly string[]): string => {
+  const names = blockers.map((blocker) => BLOCKERS[blocker] ?? blocker).join("; ");
+  return `This page can't be locked yet. Remove these from it first: ${names}.${blockers.includes("files") ? KEEP_FILES : ""}`;
+};
 
 const CODES: Record<string, string> = {
-  PAGE_LOCK_BLOCKED: "This page can't be locked. Databases and their rows can't be, and a page can't hold comments or databases.",
+  PAGE_LOCK_BLOCKED: "This page can't be locked. Databases and their rows can't be, and a page can't hold comments, uploaded files or databases.",
   PAGE_LOCKED: "This page is locked already.",
   PAGE_NOT_LOCKED: "This page is not locked any more.",
   PAGE_TRASHED: "This page is in Trash.",

@@ -134,5 +134,6 @@ test("a page with comments is not locked, and says what to remove", async ({ pag
   await menu(page, "Lock with a password");
   const dialog = page.getByRole("dialog", { name: "Lock with a password" });
   await expect(dialog.getByRole("alert")).toContainText("comments, including resolved ones");
-  await expect(dialog.getByRole("button", { name: "Lock page" })).toBeDisabled();
+  await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Lock page" })).toHaveCount(0);
 });

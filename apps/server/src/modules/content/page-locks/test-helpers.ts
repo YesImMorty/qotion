@@ -19,7 +19,7 @@ export function createTestLocks(db: Db) {
     hooks: pages.hooks,
     collab: { whileFrozen: (_pageId, lock) => lock(), flushDocs: async () => undefined },
     deriveHooks: { emitBodyDerived: async () => undefined },
-    files: { setPageRefs: async (_tx, { fileIds }) => void refs.push([...fileIds]) },
+    files: { setPageRefs: async (_tx, { fileIds }) => void refs.push([...fileIds]), dropUnshownFiles: async () => undefined },
     comments: { hasComments: async () => false, eraseThreads: async () => undefined },
     forgetJobErrors: async () => undefined,
   });

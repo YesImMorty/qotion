@@ -21,7 +21,7 @@ export type LockCommentsPort = {
 
 export type PlaintextDeps = {
   comments: LockCommentsPort;
-  files: DeriveFilesPort;
+  files: DeriveFilesPort & { dropUnshownFiles(tx: WriteTx, at: At): Promise<void> };
   deriveHooks: Pick<DeriveHooks, "emitBodyDerived">;
   /** Stored errors of the page's jobs, which can quote what failed to save */
   forgetJobErrors(tx: WriteTx, pageId: PageId): Promise<void>;
@@ -65,5 +65,7 @@ export async function erasePlaintext(deps: PlaintextDeps, s: Scoped, pageId: Pag
   // As for a body that was emptied: mentions and embeds go the usual way
   await deps.deriveHooks.emitBodyDerived(tx, { ...at, blocks: [], changedBlockIds: new Set() });
   await deps.files.setPageRefs(tx, { ...at, fileIds: await refIds(tx, at, []) });
+  // With the page's references gone, all that is left is its cover
+  await deps.files.dropUnshownFiles(tx, at);
   await deps.forgetJobErrors(tx, pageId);
 }
