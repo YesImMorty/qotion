@@ -1,5 +1,5 @@
 /** Whoever has a copy of the database can try passwords as fast as their machines allow */
-export const PASSWORD_MIN = 8;
+export const PASSWORD_MIN = 12;
 
 export interface NewPassword {
   value: string;

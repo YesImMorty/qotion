@@ -62,7 +62,7 @@ Not protected:
   older revision of the ciphertext, which the browser cannot tell from the current one.
 - **What was there before.** Backups, WAL and replicas from before the lock hold the text. Postgres frees deleted rows
   on `VACUUM` and does not overwrite them at once, so the text can stay in the data files for a while.
-- **Weak passwords.** Whoever has the ciphertext can try passwords offline. The app asks for at least 8 characters.
+- **Weak passwords.** Whoever has the ciphertext can try passwords offline. A new password needs at least 12 characters.
 - **People who knew the password.** Changing the password wraps the same data key again. Who only remembers the old password
   is shut out. Who kept a copy of the old wrapped key (a backup, an answer of the server) can still get the data key with the
   old password, and with it read the page and write to it as long as they have access to it. Removing the lock and locking
