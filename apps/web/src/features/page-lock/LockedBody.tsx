@@ -21,14 +21,15 @@ export function LockedBody({ page, locked, editable }: LockedBodyProps): ReactEl
   const session = useMemo(() => lockStore.session(page), [page]);
   const view = useLockedView(session);
   const online = useOnline();
+  const removed = view.status === "locked" && view.removed;
   useEffect(() => {
-    if (!locked) void session.leave();
-  }, [locked, session]);
+    if (!locked || removed) void session.leave();
+  }, [locked, removed, session]);
 
   if (view.status === "gone") return <Skeleton className="editor-skeleton" label="Loading page" />;
   if (view.status === "open") return <OpenBody session={session} view={view} userId={page.userId} editable={editable} />;
   if (!online) return <NeedsConnection title="A locked page needs a connection" hint="Its text is not kept on this device." />;
-  return <LockScreen session={session} unsaved={view.unsaved} />;
+  return <LockScreen session={session} view={view} />;
 }
 
 type OpenView = Extract<LockedView, { status: "open" }>;

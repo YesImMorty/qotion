@@ -4,6 +4,7 @@ import { setDocPending } from "../../common/offline/pending.ts";
 import type { LockRef } from "./api.ts";
 import { toBase64 } from "./base64.ts";
 import { changePassword, openBody, openLock, sealBody } from "./crypto.ts";
+import { openWithParked, takeParked } from "./parked.ts";
 import { codeOf, flush, LockChangedError, markDirty, pull, readLock, REMOTE, save, written } from "./saving.ts";
 import type { LockedSession, LockedView, OpenLock, SessionDeps, SessionState } from "./sessionTypes.ts";
 
@@ -11,7 +12,7 @@ const ATTEMPTS_MAX = 5;
 
 export function createLockedSession(ref: LockRef, deps: SessionDeps): LockedSession {
   const listeners = new Set<() => void>();
-  let view: LockedView = { status: "locked", unsaved: false };
+  let view: LockedView = { status: "locked", unsaved: false, removed: false };
   const s = initialState(ref, deps);
   s.publish = () => {
     view = viewOf(s);
@@ -45,10 +46,11 @@ export function createLockedSession(ref: LockRef, deps: SessionDeps): LockedSess
     removeLock: () => removeLock(s),
     refresh: () => refresh(s),
     leave: () => leaveIfRemoved(s),
-    async discardLocalEdits() {
+    discardParked: () => discardParked(s),
+    async discardUnsaved() {
       s.hasLocalEdits = false;
       await deps.copies.drop(ref);
-      s.publish();
+      await discardParked(s);
     },
     hasUnsaved: () => s.dirty || s.saving !== null || s.parked !== null || s.carry !== null,
     destroy() {
@@ -73,6 +75,7 @@ const initialState = (ref: LockRef, deps: SessionDeps): SessionState => ({
   parked: null,
   carry: null,
   hasLocalEdits: false,
+  removed: false,
   gone: false,
   publish: () => undefined,
   lockChanged: () => undefined,
@@ -80,7 +83,7 @@ const initialState = (ref: LockRef, deps: SessionDeps): SessionState => ({
 
 function viewOf(s: SessionState): LockedView {
   if (s.gone) return { status: "gone" };
-  if (s.open === null) return { status: "locked", unsaved: s.parked !== null || s.carry !== null || s.hasLocalEdits };
+  if (s.open === null) return { status: "locked", unsaved: s.parked !== null || s.carry !== null || s.hasLocalEdits, removed: s.removed };
   const state = s.problem !== null ? "failed" : s.dirty || s.saving !== null ? "saving" : "saved";
   return { status: "open", doc: s.open.doc, save: state, problem: s.problem, frozen: s.frozen };
 }
@@ -101,12 +104,14 @@ async function noticeLocalEdits(s: SessionState): Promise<void> {
 }
 
 async function unlock(s: SessionState, password: string): Promise<void> {
-  await openParked(s, password);
-  const { envelope, revision } = await readLock(s).catch((err: unknown) => {
-    if (codeOf(err) === "PAGE_NOT_LOCKED") void lockChanged(s);
+  const current = await readLock(s).catch((err: unknown) => {
+    if (codeOf(err) === "PAGE_NOT_LOCKED") return null;
     throw err;
   });
-  const pageKey = await openLock({ pageId: s.ref.pageId, password, key: envelope.key });
+  if (current === null) return handOver(s, password);
+  s.removed = false;
+  const { envelope, revision } = current;
+  const pageKey = await openWithParked(s, password, envelope.key);
   const doc = new Y.Doc();
   Y.applyUpdate(doc, await openBody(pageKey, envelope.body), REMOTE);
   const stored = Y.snapshot(doc);
@@ -123,13 +128,18 @@ async function unlock(s: SessionState, password: string): Promise<void> {
   s.publish();
 }
 
-/** Edits this tab locked away are under the password of that time, which may not be the page's any more */
-async function openParked(s: SessionState, password: string): Promise<void> {
-  if (s.parked === null) return;
-  const { key, body } = s.parked;
-  const parkedKey = await openLock({ pageId: s.ref.pageId, password, key });
-  s.carry = await openBody(parkedKey, body);
+/** Without a lock the normal editor takes the edits, once the password of their time has opened them */
+async function handOver(s: SessionState, password: string): Promise<void> {
+  if (s.parked !== null) await takeParked(s, await openLock({ pageId: s.ref.pageId, password, key: s.parked.key }));
+  await leave(s);
+}
+
+async function discardParked(s: SessionState): Promise<void> {
   s.parked = null;
+  s.carry = null;
+  setDocPending(s.ref.userId, s.ref.pageId, s.hasLocalEdits);
+  s.publish();
+  if (s.removed) await leaveIfRemoved(s);
 }
 
 function show(s: SessionState, open: OpenLock): void {
@@ -233,8 +243,12 @@ async function lockChanged(s: SessionState): Promise<void> {
 
 /** The page view can be behind: only the server's word that there is no lock counts */
 async function leaveIfRemoved(s: SessionState): Promise<void> {
-  const removed = await readLock(s).then(() => false, (err: unknown) => codeOf(err) === "PAGE_NOT_LOCKED");
-  if (removed) await leave(s);
+  const removed = await readLock(s).then(() => false, (err: unknown) => (codeOf(err) === "PAGE_NOT_LOCKED" ? true : null));
+  if (removed === true) return leave(s);
+  if (removed === null || !s.removed) return;
+  // Locked again since
+  s.removed = false;
+  s.publish();
 }
 
 async function leave(s: SessionState): Promise<void> {
@@ -247,5 +261,6 @@ async function leave(s: SessionState): Promise<void> {
   s.carry = null;
   // Edits locked away need their password first; the page stays behind it until then
   s.gone = s.parked === null;
+  s.removed = !s.gone;
   close(s);
 }

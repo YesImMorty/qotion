@@ -39,7 +39,8 @@ worth that price. For them the server must not be able to read the body at all.
   changes, and tabs that are open then keep saving. A new lock has a new one.
 - **The key lives in the memory of one tab**, as a key object the browser does not export. It is dropped by "Lock now",
   after 15 minutes without activity, on sign-out and on reload. Edits that cannot be saved at that moment stay in memory,
-  encrypted. The IndexedDB copy of a page is deleted once the browser learns of the lock. A copy with unsent edits
+  encrypted. A later password of the same lock opens them too. If the page was locked anew since, they need the earlier
+  password: the app says so, and offers to discard them. The IndexedDB copy of a page is deleted once the browser learns of the lock. A copy with unsent edits
   stays until the page is unlocked there, is merged then, and is deleted.
 - **Removing the lock writes the same Yjs history back**, so offline copies from before the lock still merge.
 - **Locking takes the right to delete the page forever** (`page.delete_forever`). Editors of a shared page can only move it

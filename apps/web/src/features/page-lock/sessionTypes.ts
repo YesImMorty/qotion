@@ -7,8 +7,8 @@ import type { LocalCopy } from "./localCopy.ts";
 export type SaveState = "saved" | "saving" | "failed";
 
 export type LockedView =
-  /** `unsaved`: edits that wait in this browser until the page is unlocked */
-  | { status: "locked"; unsaved: boolean }
+  /** `unsaved`: edits that wait in this browser until the page is unlocked; `removed`: they do, but the lock is gone */
+  | { status: "locked"; unsaved: boolean; removed: boolean }
   /** `frozen`: the body is being handed over, so nothing may be typed */
   | { status: "open"; doc: Y.Doc; save: SaveState; problem: string | null; frozen: boolean }
   /** The page has no lock any more */
@@ -48,6 +48,8 @@ export interface SessionState {
   carry: Uint8Array | null;
   /** This browser's old copy holds unsent edits */
   hasLocalEdits: boolean;
+  /** The lock is gone, but `parked` still waits for its password */
+  removed: boolean;
   gone: boolean;
   publish(): void;
   /** Called when a save finds the lock removed or replaced */
@@ -71,7 +73,10 @@ export interface LockedSession {
   refresh(): Promise<void>;
   /** The page lost its lock elsewhere: unsaved edits go to the normal editor */
   leave(): Promise<void>;
-  discardLocalEdits(): Promise<void>;
+  /** Gives up the edits this tab locked away */
+  discardParked(): Promise<void>;
+  /** Gives up every edit that waits for the page to be unlocked */
+  discardUnsaved(): Promise<void>;
   hasUnsaved(): boolean;
   destroy(): void;
 }

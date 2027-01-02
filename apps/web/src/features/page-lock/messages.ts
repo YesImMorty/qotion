@@ -32,6 +32,9 @@ const CODES: Record<string, string> = {
 const LOCK_KINDS: Record<LockError["kind"], string> = {
   "wrong-password": "Wrong password.",
   damaged: "The encrypted text of this page is damaged, so it can't be opened.",
+  "earlier-password":
+    "This password is right, but this tab has unsaved edits from before the page was locked with it. They need the earlier password: enter that one first to keep them, or discard them.",
+  "current-password": "The unsaved edits are open. Now enter the current password of the page to add them.",
   unsupported: "This page was locked in a way this app does not accept.",
 };
 

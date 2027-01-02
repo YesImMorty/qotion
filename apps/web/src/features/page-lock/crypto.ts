@@ -16,7 +16,14 @@ const NONCE_BYTES = 12;
 const DATA_KEY_BYTES = 32;
 const WRITE_SECRET_BYTES = 32;
 
-export type LockErrorKind = "wrong-password" | "damaged" | "unsupported";
+export type LockErrorKind =
+  | "wrong-password"
+  | "damaged"
+  | "unsupported"
+  /** Right for the page, but edits this tab locked away are under an earlier lock */
+  | "earlier-password"
+  /** Right for those edits, which are open now, but not for the page */
+  | "current-password";
 
 export class LockError extends Error {
   readonly kind: LockErrorKind;
